@@ -121,7 +121,6 @@
       <div class="sub" id="sub">جاري التحميل…</div>
     </div>
     <div class="actions">
-      <a class="btn primary" id="runBtn" target="_blank" rel="noopener">تحديث الآن</a>
       <a class="btn ghost" href="jobs.xlsx" download>تحميل Excel</a>
       <button class="btn ghost" id="cvBtn">📄 سيرتي الذاتية</button>
       <button class="btn ghost" id="setBtn">الإعدادات</button>
@@ -220,12 +219,11 @@ const salaryMax = j => { const m=(j.salary||"").replace(/,/g,"").match(/\d+/g); 
 const kws = j => Array.isArray(j.keywords) ? j.keywords : (j.keywords ? [j.keywords] : []);
 const wanted = j => ENABLED.includes(j.category);
 
-$("#runBtn").href = `https://github.com/${REPO}/actions/workflows/scrape.yml`;
 $("#cfgLink").href = `https://github.com/${REPO}/edit/main/config.json`;
 
 async function load(){
   const r = await fetch("jobs.json?" + Date.now());
-  if(!r.ok){ $("#sub").textContent = "لا توجد بيانات بعد — شغّل التحديث من GitHub Actions"; render(); return; }
+  if(!r.ok){ $("#sub").textContent = "لا توجد بيانات بعد"; render(); return; }
   const d = await r.json();
   JOBS = d.jobs || []; NEW_IDS = new Set(d.new_ids || []);
   JOBS.forEach(j => j.mark = MARKS[j.id] || "");

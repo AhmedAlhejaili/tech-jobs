@@ -5,10 +5,9 @@
 > موقع شخصي مستقل، وغير تابع لأي جهة حكومية. الإعلانات ملخّصة من مصادرها الرسمية، والتقديم يتم دائماً من الإعلان الأصلي.
 
 ## النسخة المستضافة على GitHub
-- **GitHub Actions** (`.github/workflows/scrape.yml`) يشغّل البحث كل يوم الساعة 8:17 صباحاً بتوقيت الرياض، ويحدّث `docs/jobs.json` و`docs/jobs.xlsx`.
 - **GitHub Pages** يعرض الواجهة من مجلد `docs/`.
-- **تحديث يدوي:** من تبويب Actions، اختر «تحديث الوظائف اليومي»، ثم **Run workflow**.
-- **تنبيهات تيليجرام:** أضف `TELEGRAM_BOT_TOKEN` و`TELEGRAM_CHAT_ID` في Settings ← Secrets and variables ← Actions.
+- **التحديث اليومي يشتغل من جهازك:** جدارات ما تفتح لسيرفرات GitHub، فالجدولة اليومية على ويندوز تشغّل البحث، وبعدها `publish_github.py` يرفع `docs/jobs.json` و`docs/jobs.xlsx` للمستودع.
+- **الإعداد:** أضف `GITHUB_TOKEN` و`GITHUB_REPO` في ملف `.env` على جهازك. التوكن من نوع Fine-grained، وصلاحيته على هذا المستودع فقط: Contents = Read and write.
 - **السيرة الذاتية ومفتاح Claude** يُحفظان في متصفحك فقط، ولا يُرفعان للمستودع أبداً.
 
 ---

@@ -361,24 +361,40 @@ SITE_FIELDS = [
 
 
 def publish_site(wanted_db, new_ids):
-    """يكتب بيانات الموقع الثابت (GitHub Pages) في مجلد docs."""
-    docs = BASE_DIR / "docs"
-    if not docs.exists():
-        return
+    """يجهّز بيانات الموقع الثابت: يكتبها في docs/ إن وجد، ويرفعها لـ GitHub إن ضُبط التوكن."""
     jobs = [{f: j.get(f, "") for f in SITE_FIELDS} for j in wanted_db.values()]
     payload = {
         "updated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "new_ids": list(new_ids),
         "jobs": jobs,
     }
-    with open(docs / "jobs.json", "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    json_bytes = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    from excel_export import export_excel
+    xlsx_path = DATA_DIR / "site_jobs.xlsx"
     try:
-        from excel_export import export_excel
-        export_excel(wanted_db, new_ids, docs / "jobs.xlsx")
+        export_excel(wanted_db, new_ids, xlsx_path)
+        xlsx_bytes = xlsx_path.read_bytes()
     except Exception as e:
         log.warning("تعذر إنشاء ملف Excel للموقع: %s", e)
-    log.info("تم تحديث بيانات الموقع: %s وظيفة", len(jobs))
+        xlsx_bytes = None
+
+    docs = BASE_DIR / "docs"
+    if docs.exists():
+        (docs / "jobs.json").write_bytes(json_bytes)
+        if xlsx_bytes:
+            (docs / "jobs.xlsx").write_bytes(xlsx_bytes)
+        log.info("تم تحديث بيانات الموقع في docs: %s وظيفة", len(jobs))
+
+    if os.getenv("GITHUB_ACTIONS") != "true":
+        try:
+            from publish_github import publish
+            files = {"docs/jobs.json": json_bytes}
+            if xlsx_bytes:
+                files["docs/jobs.xlsx"] = xlsx_bytes
+            publish(files, f"تحديث الوظائف {payload['updated']}")
+        except Exception as e:
+            log.error("فشل رفع النتائج لـ GitHub: %s", e)
 
 
 def run_locked():
