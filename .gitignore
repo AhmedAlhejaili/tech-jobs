@@ -1,0 +1,14 @@
+# أسرار — لا ترفعها أبداً
+.env
+# بيانات شخصية
+data/cv/
+data/user_marks.json
+data/run.lock
+data/*.tmp
+# ملفات محلية
+.venv/
+__pycache__/
+logs/
+/jobs.xlsx
+/jobs_*.xlsx
+Claude outputs/

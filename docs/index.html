@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>وظائف الحاسب الآلي</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --ink:#1b2430; --muted:#6b7684; --line:#e3e7ee;
+    --brand:#0f6b5c; --brand-2:#0b5348; --brand-soft:#e3f2ef;
+    --warn:#b45309; --warn-soft:#fef3e2; --bad:#b42318; --bad-soft:#fdecea;
+    --new:#1d4ed8; --new-soft:#e7eefc; --star:#d99a06;
+    --r:14px; --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Tajawal",system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+  button,input,select,textarea{font:inherit;color:inherit}
+  a{color:inherit}
+
+  header{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;padding:22px 28px 70px}
+  .top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:1280px;margin:auto}
+  .top h1{margin:0;font-size:24px;font-weight:800}
+  .top .sub{opacity:.85;font-size:14px;margin-top:4px}
+  .top .actions{margin-inline-start:auto;display:flex;gap:10px;flex-wrap:wrap}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:background .15s,border-color .15s}
+  .btn:hover{border-color:#c8cfda}
+  .btn.primary{background:#fff;color:var(--brand);border-color:#fff}
+  .btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
+  .btn.ghost:hover{background:rgba(255,255,255,.2)}
+  .btn:disabled{opacity:.6;cursor:not-allowed}
+  .btn.sm{padding:6px 11px;font-size:13px;border-radius:8px}
+
+  main{max-width:1280px;margin:-48px auto 40px;padding:0 20px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+  .stat{background:var(--card);border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow);cursor:pointer;border:2px solid transparent;transition:border-color .15s}
+  .stat.active{border-color:var(--brand)}
+  .stat .n{font-size:28px;font-weight:800}
+  .stat .l{color:var(--muted);font-size:14px}
+
+  .runbox{display:none;margin-top:14px;background:#0f1720;color:#cfe3dc;border-radius:var(--r);padding:14px 16px;font-family:Consolas,monospace;font-size:12.5px;max-height:220px;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap}
+  .runbox.show{display:block}
+
+  .filters{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 14px;align-items:center}
+  .filters input[type=search]{flex:1 1 280px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .filters select{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .count{color:var(--muted);font-size:14px;margin-inline-start:auto}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+  .job{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column;gap:10px;border:1px solid transparent}
+  .job.expired{opacity:.6}
+  .job.is-new{border-color:#bcd0fb}
+  .job h3{margin:0;font-size:17px;font-weight:700;line-height:1.4}
+  .job .co{color:var(--muted);font-size:14px}
+  .meta{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{background:#f1f3f7;border-radius:999px;padding:3px 10px;font-size:12.5px;white-space:nowrap}
+  .chip.new{background:var(--new-soft);color:var(--new);font-weight:700}
+  .chip.ok{background:var(--brand-soft);color:var(--brand)}
+  .chip.warn{background:var(--warn-soft);color:var(--warn);font-weight:600}
+  .chip.bad{background:var(--bad-soft);color:var(--bad)}
+  .chip.kw{background:transparent;border:1px dashed var(--line);color:var(--muted)}
+  .row-top{display:flex;gap:10px;align-items:flex-start}
+  .row-top .t{flex:1}
+  .icon-btn{border:none;background:none;cursor:pointer;font-size:20px;line-height:1;padding:2px;color:#c4cad4}
+  .icon-btn.on{color:var(--star)}
+  .job .foot{display:flex;gap:8px;margin-top:auto;flex-wrap:wrap}
+  .job .foot .btn.open{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .job .foot .btn.applied-on{background:var(--brand-soft);color:var(--brand);border-color:#b9ddd5}
+
+  .empty{text-align:center;color:var(--muted);padding:60px 20px;background:var(--card);border-radius:var(--r)}
+
+  dialog{border:none;border-radius:18px;padding:0;width:min(820px,94vw);max-height:88vh;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(15,23,32,.45)}
+  .dlg-head{padding:20px 24px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;position:sticky;top:0;background:#fff}
+  .dlg-head h2{margin:0;font-size:20px}
+  .dlg-body{padding:18px 24px 24px;overflow:auto}
+  .dlg-body section{margin-bottom:16px}
+  .dlg-body h4{margin:0 0 6px;color:var(--brand);font-size:14px}
+  .dlg-body p{margin:0;line-height:1.8;white-space:pre-line}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+  .kv div{background:#f7f8fa;border-radius:10px;padding:10px 12px}
+  .kv b{display:block;font-size:12px;color:var(--muted);font-weight:500}
+  .close{margin-inline-start:auto;border:none;background:#f1f3f7;border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:18px}
+
+  .set label{display:block;font-weight:600;margin:12px 0 6px}
+  .set textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:10px;padding:10px;line-height:1.7}
+  .hint{color:var(--muted);font-size:13px}
+  .switch{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:500}
+  .cvbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--muted);cursor:pointer;margin:10px 0}
+  .drop:hover{border-color:var(--brand);color:var(--brand)}
+  .score{font-size:30px;font-weight:800;color:var(--brand)}
+  .tl-grid{display:grid;grid-template-columns:260px 1fr;gap:16px}
+  @media (max-width:760px){.tl-grid{grid-template-columns:1fr}}
+  .tl-side ul{margin:4px 0 12px;padding-inline-start:18px;line-height:1.7;font-size:14px}
+  .tl-side .gap li{color:var(--warn)}
+  iframe.prev{width:100%;height:62vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .loading{padding:50px;text-align:center;color:var(--muted)}
+  .loading .spin{display:inline-block;width:26px;height:26px;border-width:3px;color:var(--brand)}
+  .btn.cv{border-color:#b9ddd5;color:var(--brand)}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  .spin{width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;display:none}
+  .running .spin{display:inline-block}
+  @keyframes s{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+<style>
+  .notice{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:13.5px;margin-top:14px}
+  footer{max-width:1280px;margin:0 auto 30px;padding:0 20px;color:var(--muted);font-size:13px;line-height:1.8}
+  .set input[type=password],.set input[type=text],.set select{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>وظائف الحاسب الآلي</h1>
+      <div class="sub" id="sub">جاري التحميل…</div>
+    </div>
+    <div class="actions">
+      <a class="btn primary" id="runBtn" target="_blank" rel="noopener">تحديث الآن</a>
+      <a class="btn ghost" href="jobs.xlsx" download>تحميل Excel</a>
+      <button class="btn ghost" id="cvBtn">📄 سيرتي الذاتية</button>
+      <button class="btn ghost" id="setBtn">الإعدادات</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="stats" id="stats"></div>
+
+  <div class="filters">
+    <input type="search" id="q" placeholder="ابحث في المسمى، الجهة، المهارات، الوصف…">
+    <select id="cat"><option value="">المجالات المختارة</option></select>
+    <select id="city"><option value="">كل المدن</option></select>
+    <select id="status">
+      <option value="active">السارية فقط</option>
+      <option value="">الكل</option>
+      <option value="expired">المنتهية</option>
+    </select>
+    <select id="sort">
+      <option value="new">الأحدث ظهوراً</option>
+      <option value="ending">الأقرب انتهاءً</option>
+      <option value="positions">الأكثر شواغر</option>
+      <option value="salary">الأعلى راتباً</option>
+    </select>
+    <span class="count" id="count"></span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</main>
+
+<footer>
+  موقع شخصي مستقل وغير تابع لأي جهة حكومية. الإعلانات ملخّصة من مصادرها الرسمية، والتقديم يتم دائماً من الإعلان الأصلي عبر زر «فتح الإعلان».
+  المفضلة وحالة التقديم والسيرة الذاتية ومفتاح الذكاء الاصطناعي تُحفظ في متصفحك فقط ولا تُرفع لأي مكان.
+</footer>
+
+<dialog id="dlg"><div class="dlg-head"><div><h2 id="dTitle"></h2><div class="co" id="dCo"></div></div><button class="close" data-close>×</button></div><div class="dlg-body" id="dBody"></div></dialog>
+
+<dialog id="setDlg">
+  <div class="dlg-head"><h2>الإعدادات</h2><button class="close" data-close>×</button></div>
+  <div class="dlg-body set">
+    <label>المجالات المطلوبة</label>
+    <div id="catChecks" style="display:flex;flex-wrap:wrap;gap:6px 16px"></div>
+    <label for="aiKey">مفتاح Claude API (لتعديل السيرة)</label>
+    <input type="password" id="aiKey" placeholder="sk-ant-..." autocomplete="off">
+    <label for="aiModel">الموديل</label>
+    <input type="text" id="aiModel" placeholder="claude-sonnet-5-5">
+    <p class="hint">المفتاح يُحفظ في هذا المتصفح فقط، ويُرسل مباشرة إلى Anthropic عند تعديل السيرة. لا تستخدم هذا الموقع من جهاز عام.</p>
+    <p class="hint">كلمات البحث تُعدّل من ملف <code>config.json</code> في المستودع: <a id="cfgLink" target="_blank" rel="noopener">فتح الملف</a></p>
+    <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="saveSet">حفظ</button>
+    <button class="btn" id="clearKey" style="margin-inline-start:8px">مسح المفتاح</button>
+  </div>
+</dialog>
+
+<dialog id="cvDlg">
+  <div class="dlg-head"><h2>سيرتي الذاتية</h2><button class="close" data-close>×</button></div>
+  <div class="dlg-body">
+    <div id="cvState" class="hint"></div>
+    <label class="drop" id="drop">اضغط لاختيار سيرتك الذاتية أو اسحبها هنا<br><small>PDF أو Word (docx)</small>
+      <input type="file" id="cvFile" accept=".pdf,.docx" hidden></label>
+    <p class="hint">السيرة تُقرأ وتُحفظ في متصفحك فقط، ولا تُرفع للموقع. عند التعديل يُرسل نصها مع تفاصيل الوظيفة إلى Anthropic.</p>
+    <button class="btn" id="cvDelete">حذف السيرة من المتصفح</button>
+  </div>
+</dialog>
+
+<dialog id="tlDlg" style="width:min(1100px,96vw)">
+  <div class="dlg-head"><div><h2 id="tlTitle">سيرة مخصصة</h2><div class="co" id="tlCo"></div></div><button class="close" data-close>×</button></div>
+  <div class="dlg-body" id="tlBody"></div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================ إعدادات المستودع
+const REPO = "AhmedAlhejaili/tech-jobs"; // owner/name
+const DEFAULT_ENABLED = ["برمجة وتطوير","أمن سيبراني","بيانات وذكاء اصطناعي","تقنية معلومات ودعم فني","شبكات"];
+const ALL_CATS = [...DEFAULT_ENABLED, "اتصالات"];
+
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k){ try { localStorage.removeItem(k); } catch {} },
+};
+let JOBS = [], NEW_IDS = new Set(), VIEW = "all";
+let MARKS = store.get("marks", {});
+let ENABLED = store.get("cats", DEFAULT_ENABLED);
+const TODAY = new Date(); TODAY.setHours(0,0,0,0);
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast = m => { const t=$("#toast"); t.textContent=m; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2600); };
+const daysLeft = j => { if(!j.end_date) return null; const d=new Date(j.end_date+"T00:00:00"); return Math.round((d-TODAY)/864e5); };
+const isExpired = j => { const d=daysLeft(j); return d!==null && d<0; };
+const isNew = j => NEW_IDS.has(j.id);
+const salaryMax = j => { const m=(j.salary||"").replace(/,/g,"").match(/\d+/g); return m?Math.max(...m.map(Number)):0; };
+const kws = j => Array.isArray(j.keywords) ? j.keywords : (j.keywords ? [j.keywords] : []);
+const wanted = j => ENABLED.includes(j.category);
+
+$("#runBtn").href = `https://github.com/${REPO}/actions/workflows/scrape.yml`;
+$("#cfgLink").href = `https://github.com/${REPO}/edit/main/config.json`;
+
+async function load(){
+  const r = await fetch("jobs.json?" + Date.now());
+  if(!r.ok){ $("#sub").textContent = "لا توجد بيانات بعد — شغّل التحديث من GitHub Actions"; render(); return; }
+  const d = await r.json();
+  JOBS = d.jobs || []; NEW_IDS = new Set(d.new_ids || []);
+  JOBS.forEach(j => j.mark = MARKS[j.id] || "");
+  $("#sub").textContent = `${JOBS.filter(wanted).length} وظيفة · آخر تحديث: ${d.updated || "-"}`;
+  const cs=$("#cat"), cc=cs.value, cnt=c=>JOBS.filter(j=>j.category===c).length;
+  cs.innerHTML = `<option value="">المجالات المختارة (${JOBS.filter(wanted).length})</option>` + ALL_CATS.map(c=>`<option value="${esc(c)}">${esc(c)} (${cnt(c)})</option>`).join("");
+  cs.value = cc;
+  const cities = new Set(); JOBS.forEach(j => (j.cities||"").split("،").map(c=>c.trim()).filter(Boolean).forEach(c=>cities.add(c)));
+  const sel=$("#city"), cur=sel.value;
+  sel.innerHTML = '<option value="">كل المدن</option>' + [...cities].sort((a,b)=>a.localeCompare(b,"ar")).map(c=>`<option>${esc(c)}</option>`).join("");
+  sel.value = cur;
+  render();
+}
+
+function stats(){
+  const vis = JOBS.filter(j=>j.mark!=="hidden" && wanted(j));
+  const items = [
+    ["all","كل الوظائف",vis.length],
+    ["new","جديد في آخر تحديث",vis.filter(isNew).length],
+    ["fav","المفضلة",JOBS.filter(j=>j.mark==="fav").length],
+    ["applied","تم التقديم",JOBS.filter(j=>j.mark==="applied").length],
+    ["ending","تنتهي خلال 7 أيام",vis.filter(j=>{const d=daysLeft(j);return d!==null&&d>=0&&d<=7}).length],
+    ["hidden","المخفية",JOBS.filter(j=>j.mark==="hidden").length],
+  ];
+  $("#stats").innerHTML = items.map(([k,l,n])=>`<div class="stat ${VIEW===k?"active":""}" data-view="${k}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+}
+
+function filtered(){
+  const q=$("#q").value.trim().toLowerCase(), city=$("#city").value, st=$("#status").value, cat=$("#cat").value;
+  let list = JOBS.filter(j=>{
+    if(VIEW==="hidden"){ if(j.mark!=="hidden") return false; } else if(j.mark==="hidden") return false;
+    if(cat==="" && !wanted(j) && VIEW!=="fav" && VIEW!=="applied") return false;
+    if(cat && j.category!==cat) return false;
+    if(VIEW==="new" && !isNew(j)) return false;
+    if(VIEW==="fav" && j.mark!=="fav") return false;
+    if(VIEW==="applied" && j.mark!=="applied") return false;
+    if(VIEW==="ending"){const d=daysLeft(j); if(d===null||d<0||d>7) return false;}
+    if(st==="active" && isExpired(j)) return false;
+    if(st==="expired" && !isExpired(j)) return false;
+    if(city && !(j.cities||"").includes(city)) return false;
+    if(q){ const hay=[j.title,j.company,j.cities,j.skills,j.skills_tags,j.description,j.duties,j.qualifications,kws(j).join(" ")].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
+    return true;
+  });
+  const s=$("#sort").value;
+  list.sort((a,b)=>{
+    if(s==="ending") return (daysLeft(a)??1e9)-(daysLeft(b)??1e9);
+    if(s==="positions") return (+b.open_positions||0)-(+a.open_positions||0);
+    if(s==="salary") return salaryMax(b)-salaryMax(a);
+    return (b.first_seen||"").localeCompare(a.first_seen||"") || (b.start_date||"").localeCompare(a.start_date||"");
+  });
+  return list;
+}
+
+function endChip(j){
+  const d=daysLeft(j); if(d===null) return "";
+  if(d<0) return `<span class="chip bad">منتهي</span>`;
+  if(d<=7) return `<span class="chip warn">ينتهي خلال ${d} ${d===1?"يوم":"أيام"}</span>`;
+  return `<span class="chip ok">متبقي ${d} يوم</span>`;
+}
+
+function render(){
+  stats();
+  const list = filtered();
+  $("#count").textContent = `${list.length} نتيجة`;
+  if(!list.length){ $("#grid").innerHTML = `<div class="empty" style="grid-column:1/-1">لا توجد وظائف مطابقة</div>`; return; }
+  $("#grid").innerHTML = list.map(j=>`
+    <article class="job ${isExpired(j)?"expired":""} ${isNew(j)?"is-new":""}">
+      <div class="row-top">
+        <div class="t"><h3>${esc(j.title)}</h3><div class="co">${esc(j.company)}</div></div>
+        <button class="icon-btn ${j.mark==="fav"?"on":""}" title="مفضلة" data-mark="fav" data-id="${esc(j.id)}">★</button>
+      </div>
+      <div class="meta">
+        ${isNew(j)?'<span class="chip new">جديد</span>':""}
+        <span class="chip ${wanted(j)?"ok":"bad"}">${esc(j.category)}</span>
+        ${j.cities?`<span class="chip">📍 ${esc(j.cities)}</span>`:""}
+        ${j.salary?`<span class="chip">💰 ${esc(j.salary)}</span>`:""}
+        ${j.open_positions?`<span class="chip">👥 ${esc(j.open_positions)} شاغر</span>`:""}
+        ${j.experience?`<span class="chip">🎓 ${esc(j.experience)}</span>`:""}
+        ${endChip(j)}
+      </div>
+      <div class="foot">
+        ${j.url?`<a class="btn sm open" href="${esc(j.url)}" target="_blank" rel="noopener">فتح الإعلان</a>`:""}
+        <button class="btn sm" data-details="${esc(j.id)}">التفاصيل</button>
+        <button class="btn sm cv" data-tailor="${esc(j.id)}">📄 سيرة مخصصة</button>
+        <button class="btn sm ${j.mark==="applied"?"applied-on":""}" data-mark="applied" data-id="${esc(j.id)}">${j.mark==="applied"?"✓ تم التقديم":"تم التقديم"}</button>
+        <button class="btn sm" data-mark="hidden" data-id="${esc(j.id)}">${j.mark==="hidden"?"إظهار":"إخفاء"}</button>
+      </div>
+    </article>`).join("");
+}
+
+function details(id){
+  const j = JOBS.find(x=>x.id===id); if(!j) return;
+  $("#dTitle").textContent = j.title; $("#dCo").textContent = j.company;
+  const kv = [["المجال",j.category],["المدينة",j.cities],["الراتب",j.salary],["الشواغر",j.open_positions],["بداية النشر",j.start_date],["نهاية النشر",`${j.end_date||""} ${j.end_date_hijri?"("+j.end_date_hijri+" هـ)":""}`],["نوع الدوام",j.work_type],["القطاع",j.sector],["الجنس",j.gender],["الخبرة",j.experience],["الرقم التعريفي",j.ad_number]];
+  const sec = [["المسمى حسب التصنيف السعودي",j.official_title],["الوصف الوظيفي",j.description],["الواجبات والمهام",j.duties],["المؤهلات",j.qualifications],["اللغة",j.languages],["المهارات",j.skills||j.skills_tags]];
+  $("#dBody").innerHTML =
+    `<div class="kv">${kv.filter(x=>String(x[1]||"").trim()).map(([k,v])=>`<div><b>${k}</b>${esc(v)}</div>`).join("")}</div>` +
+    sec.filter(x=>x[1]).map(([k,v])=>`<section><h4>${k}</h4><p>${esc(String(v).replace(/ \| /g,"\n"))}</p></section>`).join("") +
+    (j.url?`<a class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" href="${esc(j.url)}" target="_blank" rel="noopener">فتح الإعلان الأصلي</a>`:"");
+  $("#dlg").showModal();
+}
+
+function mark(id, m){
+  const j = JOBS.find(x=>x.id===id); const next = j.mark===m ? "" : m;
+  j.mark = next; if(next) MARKS[id]=next; else delete MARKS[id];
+  store.set("marks", MARKS); render();
+}
+
+// ============================================================ الإعدادات
+$("#setBtn").onclick = ()=>{
+  $("#catChecks").innerHTML = ALL_CATS.map(x=>`<label class="switch" style="margin:4px 0"><input type="checkbox" class="catcb" value="${esc(x)}" ${ENABLED.includes(x)?"checked":""}> ${esc(x)}</label>`).join("");
+  $("#aiKey").value = store.get("ai_key",""); $("#aiModel").value = store.get("ai_model","");
+  $("#setDlg").showModal();
+};
+$("#saveSet").onclick = ()=>{
+  ENABLED = [...document.querySelectorAll(".catcb:checked")].map(x=>x.value); store.set("cats", ENABLED);
+  store.set("ai_key", $("#aiKey").value.trim()); store.set("ai_model", $("#aiModel").value.trim());
+  $("#setDlg").close(); toast("تم الحفظ"); load();
+};
+$("#clearKey").onclick = ()=>{ store.del("ai_key"); $("#aiKey").value=""; toast("تم مسح المفتاح"); };
+
+// ============================================================ السيرة الذاتية
+function cvState(){
+  const m = store.get("cv_meta", null);
+  $("#cvState").innerHTML = m ? `✅ السيرة الحالية: <b>${esc(m.name)}</b> — ارفع ملف جديد للاستبدال` : "لم ترفع سيرتك الذاتية بعد.";
+}
+async function extractPdf(buf){
+  const pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
+  const doc = await pdfjs.getDocument({data: buf}).promise; let out = [];
+  for(let i=1;i<=doc.numPages;i++){ const p = await doc.getPage(i); const c = await p.getTextContent(); out.push(c.items.map(it=>it.str + (it.hasEOL?"\n":" ")).join("")); }
+  return out.join("\n");
+}
+function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
+async function extractDocx(buf){
+  if(!window.mammoth) await loadScript("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js");
+  return (await window.mammoth.extractRawText({arrayBuffer: buf})).value;
+}
+async function cvUpload(file){
+  if(!file) return;
+  $("#cvState").textContent = "جاري قراءة السيرة…";
+  try{
+    const buf = await file.arrayBuffer(); const ext = file.name.split(".").pop().toLowerCase();
+    let text = ext==="pdf" ? await extractPdf(buf) : ext==="docx" ? await extractDocx(buf) : null;
+    if(text===null) throw new Error("الصيغ المدعومة: PDF أو Word (docx)");
+    text = text.replace(/\n{3,}/g,"\n\n").trim();
+    if(text.length < 80) throw new Error("ما قدرت أقرأ نص كافي. لو الـ PDF صورة (سكان)، ارفع نسخة Word.");
+    store.set("cv_text", text); store.set("cv_meta", {name:file.name, chars:text.length});
+    Object.keys(localStorage).filter(k=>k.startsWith("tl_")).forEach(k=>store.del(k));
+    toast("تم رفع السيرة الذاتية"); cvState();
+  }catch(e){ $("#cvState").textContent = "❌ " + e.message; }
+}
+$("#cvBtn").onclick = ()=>{ cvState(); $("#cvDlg").showModal(); };
+$("#cvFile").onchange = e => cvUpload(e.target.files[0]);
+$("#cvDelete").onclick = ()=>{ ["cv_text","cv_meta"].forEach(k=>store.del(k)); Object.keys(localStorage).filter(k=>k.startsWith("tl_")).forEach(k=>store.del(k)); cvState(); toast("تم حذف السيرة"); };
+const drop=$("#drop");
+drop.addEventListener("dragover",e=>{e.preventDefault();drop.style.borderColor="var(--brand)"});
+drop.addEventListener("dragleave",()=>drop.style.borderColor="");
+drop.addEventListener("drop",e=>{e.preventDefault();drop.style.borderColor="";cvUpload(e.dataTransfer.files[0])});
+
+const SYSTEM_PROMPT = `أنت خبير توظيف وكتابة سير ذاتية في السوق السعودي ومتخصص في أنظمة فرز السير (ATS).
+مهمتك: إعادة صياغة السيرة الذاتية للمرشح لتناسب وظيفة محددة.
+قواعد صارمة:
+1. لا تخترع أي معلومة: لا شهادات ولا جهات عمل ولا سنوات خبرة ولا مهارات غير موجودة في السيرة الأصلية.
+2. مسموح: إعادة ترتيب الأقسام والمهارات، إبراز الخبرات الأقرب للوظيفة، إعادة صياغة النقاط بأفعال قوية واستخدام مصطلحات الإعلان حين تصف خبرة حقيقية موجودة فعلاً، كتابة ملخص مهني موجه للوظيفة، وحذف ما لا علاقة له إذا كان يطيل السيرة.
+3. اكتب السيرة بنفس لغة السيرة الأصلية (عربي أو إنجليزي).
+4. المتطلبات التي في الإعلان ولا يملكها المرشح ضعها في "gaps" فقط.
+5. أرجع JSON فقط بهذا الشكل:
+{"language":"ar|en","name":"","headline":"","contact":[],"summary":"","skills":[],"experience":[{"role":"","company":"","period":"","location":"","bullets":[]}],"education":[{"degree":"","school":"","period":"","details":""}],"certifications":[],"projects":[{"name":"","description":""}],"languages":[],"extra_sections":[{"title":"","items":[]}],"changes":["بالعربي"],"gaps":["بالعربي"],"match_score":0}
+اترك أي قسم فارغاً [] إذا لم يوجد في السيرة الأصلية.`;
+
+function jobText(j){
+  return [["المسمى",j.title],["الجهة",j.company],["المدينة",j.cities],["المسمى حسب التصنيف",j.official_title],["الوصف",j.description],["المهام",j.duties],["المؤهلات",j.qualifications],["الخبرة",j.experience],["اللغة",j.languages],["المهارات",j.skills],["مهارات إضافية",j.skills_tags]]
+    .filter(x=>x[1]).map(([k,v])=>`${k}: ${v}`).join("\n");
+}
+
+async function askClaude(prompt){
+  const key = store.get("ai_key","");
+  if(!key) throw new Error("أضف مفتاح Claude API من الإعدادات أولاً.");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST",
+    headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+    body: JSON.stringify({model: store.get("ai_model","") || "claude-sonnet-5-5", max_tokens:6000, system:SYSTEM_PROMPT, messages:[{role:"user",content:prompt}]}),
+  });
+  const body = await r.text();
+  if(!r.ok){
+    if(body.includes("credit balance is too low")) throw new Error("رصيد حساب Anthropic API غير كافٍ. اشحن من console.anthropic.com ← Plans & Billing.");
+    if(r.status===401) throw new Error("مفتاح Claude API غير صحيح أو ملغى.");
+    if(r.status===429) throw new Error("تجاوزت حد الطلبات مؤقتاً. انتظر دقيقة.");
+    if([500,502,503,529].includes(r.status)) throw new Error("خدمة الذكاء الاصطناعي مشغولة حالياً. جرّب بعد قليل.");
+    throw new Error(`خطأ (${r.status}): ${body.slice(0,200)}`);
+  }
+  const d = JSON.parse(body); const text = (d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if(a<0||b<0) throw new Error("الرد ما كان بصيغة صحيحة، جرّب إعادة التوليد.");
+  return JSON.parse(text.slice(a,b+1));
+}
+
+function cvHtml(cv){
+  const en = cv.language==="en";
+  const L = en ? {summary:"Professional Summary",skills:"Skills",experience:"Experience",education:"Education",certifications:"Certifications",projects:"Projects",languages:"Languages"}
+               : {summary:"الملخص المهني",skills:"المهارات",experience:"الخبرات العملية",education:"التعليم",certifications:"الشهادات والدورات",projects:"المشاريع",languages:"اللغات"};
+  const A = x => Array.isArray(x) ? x : [];
+  const sec = (t,b) => b ? `<section><h2>${esc(t)}</h2>${b}</section>` : "";
+  const chips = a => A(a).length ? `<div class="chips">${A(a).map(s=>`<span>${esc(s)}</span>`).join("")}</div>` : "";
+  const lst = a => A(a).length ? `<ul>${A(a).map(s=>`<li>${esc(s)}</li>`).join("")}</ul>` : "";
+  const exp = A(cv.experience).map(x=>`<div class="item"><div class="row"><b>${esc(x.role)}</b><span>${esc(x.period)}</span></div><div class="sub">${esc(x.company)}${x.location?" · "+esc(x.location):""}</div>${lst(x.bullets)}</div>`).join("");
+  const edu = A(cv.education).map(x=>`<div class="item"><div class="row"><b>${esc(x.degree)}</b><span>${esc(x.period)}</span></div><div class="sub">${esc(x.school)}</div>${x.details?`<p>${esc(x.details)}</p>`:""}</div>`).join("");
+  const proj = A(cv.projects).map(p=>`<div class="item"><b>${esc(p.name)}</b><p>${esc(p.description)}</p></div>`).join("");
+  const extra = A(cv.extra_sections).map(s=>sec(s.title, lst(s.items))).join("");
+  return `<!DOCTYPE html><html lang="${en?"en":"ar"}" dir="${en?"ltr":"rtl"}"><head><meta charset="utf-8"><title>${esc(cv.name)}</title>
+<style>@page{size:A4;margin:14mm 15mm}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#1b2430;font-size:10.5pt;line-height:1.55;margin:0}
+header{border-bottom:3px solid #0f6b5c;padding-bottom:8px;margin-bottom:10px}h1{margin:0;font-size:21pt;color:#0f6b5c}.headline{font-size:12pt;font-weight:600;margin-top:2px}
+.contact{color:#555;font-size:9.5pt;margin-top:4px}.contact span:not(:last-child)::after{content:"  |  ";color:#bbb}
+h2{font-size:12pt;color:#0f6b5c;border-bottom:1px solid #d6e4e0;padding-bottom:2px;margin:12px 0 6px}.item{margin-bottom:8px;page-break-inside:avoid}
+.row{display:flex;justify-content:space-between;gap:10px}.row span{color:#666;font-size:9.5pt;white-space:nowrap}.sub{color:#555;font-size:9.5pt}
+ul{margin:3px 0 0;padding-inline-start:18px}li{margin-bottom:2px}p{margin:2px 0}.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips span{background:#e3f2ef;color:#0b5348;border-radius:4px;padding:1px 8px;font-size:9.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>
+<header><h1>${esc(cv.name)}</h1><div class="headline">${esc(cv.headline)}</div><div class="contact">${A(cv.contact).map(c=>`<span>${esc(c)}</span>`).join("")}</div></header>
+${sec(L.summary, cv.summary?`<p>${esc(cv.summary)}</p>`:"")}${sec(L.skills, chips(cv.skills))}${sec(L.experience, exp)}${sec(L.education, edu)}
+${sec(L.certifications, lst(cv.certifications))}${sec(L.projects, proj)}${sec(L.languages, chips(cv.languages))}${extra}</body></html>`;
+}
+
+function fileBase(cv, j){ return `${(cv.name||"CV").replace(/[\\/:*?"<>|]+/g,"")} - ${(j.title||"").replace(/[\\/:*?"<>|]+/g,"").slice(0,40)}`; }
+
+function downloadWord(cv, j){
+  // مستند Word بصيغة HTML (يفتح في Word ويُحفظ docx من "حفظ باسم")
+  const html = cvHtml(cv).replace("<html ", '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" ')
+    .replace(/display:flex;justify-content:space-between;gap:10px/,"").replace(/\.chips span\{[^}]*\}/,".chips span{background:#e3f2ef;padding:1px 6px}");
+  const blob = new Blob(["﻿", html], {type:"application/msword"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileBase(cv,j) + ".doc"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+
+function downloadPdf(){
+  const f = $("#prev"); f.contentWindow.focus(); f.contentWindow.print();
+}
+
+async function tailor(id, force=false){
+  const j = JOBS.find(x=>x.id===id); if(!j) return;
+  const cvText = store.get("cv_text","");
+  if(!cvText){ toast("ارفع سيرتك الذاتية أولاً"); cvState(); $("#cvDlg").showModal(); return; }
+  $("#tlTitle").textContent = "سيرة مخصصة: " + j.title; $("#tlCo").textContent = j.company;
+  $("#tlBody").innerHTML = `<div class="loading"><span class="spin" style="display:inline-block"></span><p>جاري تعديل السيرة لتناسب الوظيفة… (قد يستغرق دقيقة)</p></div>`;
+  if(!$("#tlDlg").open) $("#tlDlg").showModal();
+  let cv = force ? null : store.get("tl_"+id, null);
+  try{
+    if(!cv){
+      cv = await askClaude(`# الوظيفة المستهدفة\n${jobText(j)}\n\n# السيرة الذاتية الأصلية للمرشح\n${cvText}\n\nأعد صياغة السيرة لتناسب هذه الوظيفة وفق القواعد، وأرجع JSON فقط.`);
+      store.set("tl_"+id, cv);
+    }
+  }catch(e){ $("#tlBody").innerHTML = `<div class="loading">❌ ${esc(e.message)}</div>`; return; }
+  const li = a => (a||[]).map(x=>`<li>${esc(x)}</li>`).join("");
+  $("#tlBody").innerHTML = `
+    <div class="tl-grid">
+      <div class="tl-side">
+        <div class="hint">نسبة المطابقة التقديرية</div>
+        <div class="score">${esc(cv.match_score ?? "-")}%</div>
+        <h4>ما تم تعديله</h4><ul>${li(cv.changes)}</ul>
+        ${(cv.gaps||[]).length?`<h4>متطلبات غير موجودة في سيرتك</h4><ul class="gap">${li(cv.gaps)}</ul>`:""}
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand);justify-content:center" id="dlPdf">⬇ حفظ PDF</button>
+          <button class="btn" style="justify-content:center" id="dlDoc">⬇ تحميل Word</button>
+          <button class="btn" style="justify-content:center" data-retailor="${esc(id)}">↻ إعادة التوليد</button>
+        </div>
+        <p class="hint">PDF: اختر «حفظ كـ PDF» في نافذة الطباعة. راجع السيرة قبل الإرسال.</p>
+      </div>
+      <iframe class="prev" id="prev"></iframe>
+    </div>`;
+  $("#prev").srcdoc = cvHtml(cv);
+  $("#dlPdf").onclick = downloadPdf;
+  $("#dlDoc").onclick = ()=>downloadWord(cv, j);
+}
+
+// ============================================================ الأحداث
+document.addEventListener("click", e=>{
+  const t=e.target.closest("[data-tailor]"); if(t){ tailor(t.dataset.tailor); return; }
+  const rt=e.target.closest("[data-retailor]"); if(rt){ tailor(rt.dataset.retailor, true); return; }
+  const v=e.target.closest("[data-view]"); if(v){ VIEW=v.dataset.view; if(VIEW==="hidden"||VIEW==="applied") $("#status").value=""; render(); return; }
+  const m=e.target.closest("[data-mark]"); if(m){ mark(m.dataset.id, m.dataset.mark); return; }
+  const d=e.target.closest("[data-details]"); if(d){ details(d.dataset.details); return; }
+  const c=e.target.closest("[data-close]"); if(c){ c.closest("dialog").close(); }
+});
+["q","cat","city","status","sort"].forEach(id=>$("#"+id).addEventListener("input",render));
+load();
+</script>
+</body>
+</html>
