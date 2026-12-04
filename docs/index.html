@@ -164,11 +164,18 @@
   <div class="dlg-body set">
     <label>المجالات المطلوبة</label>
     <div id="catChecks" style="display:flex;flex-wrap:wrap;gap:6px 16px"></div>
-    <label for="aiKey">مفتاح Claude API (لتعديل السيرة)</label>
-    <input type="password" id="aiKey" placeholder="sk-ant-..." autocomplete="off">
-    <label for="aiModel">الموديل</label>
-    <input type="text" id="aiModel" placeholder="claude-sonnet-5-5">
-    <p class="hint">المفتاح يُحفظ في هذا المتصفح فقط، ويُرسل مباشرة إلى Anthropic عند تعديل السيرة. لا تستخدم هذا الموقع من جهاز عام.</p>
+    <label for="aiProv">مزوّد الذكاء الاصطناعي (لتعديل السيرة)</label>
+    <select id="aiProv">
+      <option value="auto">تلقائي (حسب نوع المفتاح)</option>
+      <option value="gemini">Google Gemini</option>
+      <option value="anthropic">Claude (Anthropic)</option>
+    </select>
+    <label for="aiKey">المفتاح</label>
+    <input type="password" id="aiKey" placeholder="AIza...  أو  sk-ant-..." autocomplete="off">
+    <label for="aiModel">الموديل (اختياري)</label>
+    <input type="text" id="aiModel" placeholder="اتركه فاضياً للافتراضي">
+    <p class="hint">مفتاح Gemini مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> ويبدأ بـ <code>AIza</code>. مفتاح Claude يبدأ بـ <code>sk-ant-</code>.</p>
+    <p class="hint">المفتاح يُحفظ في هذا المتصفح فقط، ويُرسل مباشرة إلى Google أو Anthropic عند تعديل السيرة. لا تستخدم هذا الموقع من جهاز عام.</p>
     <p class="hint">كلمات البحث تُعدّل من ملف <code>config.json</code> في المستودع: <a id="cfgLink" target="_blank" rel="noopener">فتح الملف</a></p>
     <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="saveSet">حفظ</button>
     <button class="btn" id="clearKey" style="margin-inline-start:8px">مسح المفتاح</button>
@@ -336,12 +343,18 @@ function mark(id, m){
 $("#setBtn").onclick = ()=>{
   $("#catChecks").innerHTML = ALL_CATS.map(x=>`<label class="switch" style="margin:4px 0"><input type="checkbox" class="catcb" value="${esc(x)}" ${ENABLED.includes(x)?"checked":""}> ${esc(x)}</label>`).join("");
   $("#aiKey").value = store.get("ai_key",""); $("#aiModel").value = store.get("ai_model","");
+  $("#aiProv").value = store.get("ai_prov","auto");
   $("#setDlg").showModal();
 };
 $("#saveSet").onclick = ()=>{
   ENABLED = [...document.querySelectorAll(".catcb:checked")].map(x=>x.value); store.set("cats", ENABLED);
-  store.set("ai_key", $("#aiKey").value.trim()); store.set("ai_model", $("#aiModel").value.trim());
-  $("#setDlg").close(); toast("تم الحفظ"); load();
+  const key = cleanKey($("#aiKey").value), prov = $("#aiProv").value;
+  const kind = keyKind(key);
+  if(key && prov!=="auto" && kind && kind!==prov){ toast(kind==="gemini" ? "هذا مفتاح Gemini، واخترت Claude كمزوّد" : "هذا مفتاح Claude، واخترت Gemini كمزوّد"); return; }
+  if(key && !kind) toast("تنبيه: شكل المفتاح غير معروف. مفتاح Gemini يبدأ بـ AIza ومفتاح Claude يبدأ بـ sk-ant-");
+  store.set("ai_key", key); store.set("ai_model", $("#aiModel").value.trim()); store.set("ai_prov", prov);
+  $("#aiKey").value = key;
+  $("#setDlg").close(); if(!key || kind) toast("تم الحفظ"); load();
 };
 $("#clearKey").onclick = ()=>{ store.del("ai_key"); $("#aiKey").value=""; toast("تم مسح المفتاح"); };
 
@@ -400,26 +413,75 @@ function jobText(j){
     .filter(x=>x[1]).map(([k,v])=>`${k}: ${v}`).join("\n");
 }
 
-async function askClaude(prompt){
-  const key = store.get("ai_key","");
-  if(!key) throw new Error("أضف مفتاح Claude API من الإعدادات أولاً.");
+// تنظيف المفتاح من المسافات وعلامات التنصيص وبادئة "NAME="
+function cleanKey(k){ return String(k||"").trim().replace(/^[A-Z_]+\s*=\s*/,"").replace(/^["'`]+|["'`]+$/g,"").replace(/\s+/g,""); }
+function keyKind(k){ return /^AIza/.test(k) ? "gemini" : /^sk-ant-/.test(k) ? "anthropic" : ""; }
+function aiProvider(){
+  const p = store.get("ai_prov","auto"); if(p!=="auto") return p;
+  return keyKind(cleanKey(store.get("ai_key",""))) || "anthropic";
+}
+
+function parseJsonReply(text){
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if(a<0||b<0) throw new Error("الرد ما كان بصيغة صحيحة، جرّب إعادة التوليد.");
+  try { return JSON.parse(text.slice(a,b+1)); } catch(e){ throw new Error("الرد انقطع أو ما كان بصيغة صحيحة، جرّب إعادة التوليد."); }
+}
+
+async function askAI(prompt){
+  const key = cleanKey(store.get("ai_key",""));
+  if(!key) throw new Error("أضف مفتاح Gemini أو Claude من الإعدادات أولاً.");
+  return aiProvider()==="gemini" ? askGemini(prompt, key) : askClaude(prompt, key);
+}
+
+async function askClaude(prompt, key){
+  let model = store.get("ai_model",""); if(!/^claude/.test(model)) model = "claude-sonnet-5-5";
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method:"POST",
     headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-    body: JSON.stringify({model: store.get("ai_model","") || "claude-sonnet-5-5", max_tokens:6000, system:SYSTEM_PROMPT, messages:[{role:"user",content:prompt}]}),
+    body: JSON.stringify({model, max_tokens:6000, system:SYSTEM_PROMPT, messages:[{role:"user",content:prompt}]}),
   });
   const body = await r.text();
   if(!r.ok){
-    if(body.includes("credit balance is too low")) throw new Error("رصيد حساب Anthropic API غير كافٍ. اشحن من console.anthropic.com ← Plans & Billing.");
+    if(body.includes("credit balance is too low")) throw new Error("رصيد حساب Anthropic API غير كافٍ. اشحن من console.anthropic.com ← Plans & Billing، أو استخدم مفتاح Gemini المجاني.");
     if(r.status===401) throw new Error("مفتاح Claude API غير صحيح أو ملغى.");
     if(r.status===429) throw new Error("تجاوزت حد الطلبات مؤقتاً. انتظر دقيقة.");
     if([500,502,503,529].includes(r.status)) throw new Error("خدمة الذكاء الاصطناعي مشغولة حالياً. جرّب بعد قليل.");
     throw new Error(`خطأ (${r.status}): ${body.slice(0,200)}`);
   }
-  const d = JSON.parse(body); const text = (d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
-  const a = text.indexOf("{"), b = text.lastIndexOf("}");
-  if(a<0||b<0) throw new Error("الرد ما كان بصيغة صحيحة، جرّب إعادة التوليد.");
-  return JSON.parse(text.slice(a,b+1));
+  const d = JSON.parse(body);
+  return parseJsonReply((d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(""));
+}
+
+const GEMINI_DEFAULT = "gemini-3.8-flash", GEMINI_FALLBACK = "gemini-flash-latest";
+async function askGemini(prompt, key, modelOverride){
+  let model = modelOverride || store.get("ai_model",""); const custom = /^gemini/.test(model);
+  if(!custom) model = GEMINI_DEFAULT;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method:"POST",
+    headers:{"content-type":"application/json","x-goog-api-key":key},
+    body: JSON.stringify({
+      systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},
+      contents:[{role:"user", parts:[{text:prompt}]}],
+      generationConfig:{maxOutputTokens:16384, temperature:0.4, responseMimeType:"application/json"},
+    }),
+  });
+  const body = await r.text();
+  if(!r.ok){
+    if(r.status===404 && !custom && !modelOverride) return askGemini(prompt, key, GEMINI_FALLBACK);
+    if(r.status===404) throw new Error(`الموديل ${model} غير متاح. امسح خانة الموديل من الإعدادات واتركها فاضية.`);
+    if(/API_KEY_INVALID|API key not valid|API key expired/i.test(body) || r.status===401) throw new Error("مفتاح Gemini غير صحيح أو منتهي. أنشئ مفتاحاً جديداً من aistudio.google.com/apikey.");
+    if(r.status===403) throw new Error("مفتاح Gemini ما عنده صلاحية على Gemini API. أنشئه من aistudio.google.com/apikey بدل Google Cloud.");
+    if(r.status===429) throw new Error("وصلت للحد المجاني في Gemini مؤقتاً. انتظر دقيقة، أو جرّب بكرة لو كان الحد اليومي.");
+    if(/location is not supported/i.test(body)) throw new Error("خدمة Gemini API غير متاحة من موقعك الحالي.");
+    if([500,502,503,504].includes(r.status)) throw new Error("خدمة Gemini مشغولة حالياً. جرّب بعد قليل.");
+    let msg = body; try{ msg = JSON.parse(body).error.message || body; }catch(e){}
+    throw new Error(`خطأ Gemini (${r.status}): ${String(msg).slice(0,200)}`);
+  }
+  const d = JSON.parse(body); const c = (d.candidates||[])[0];
+  if(!c){ throw new Error("Gemini رفض الطلب" + (d.promptFeedback&&d.promptFeedback.blockReason ? ` (${d.promptFeedback.blockReason})` : "") + ". جرّب مرة ثانية."); }
+  const text = ((c.content||{}).parts||[]).filter(p=>p.text && !p.thought).map(p=>p.text).join("");
+  if(!text && c.finishReason) throw new Error(`Gemini ما رجّع نتيجة (${c.finishReason}). جرّب إعادة التوليد.`);
+  return parseJsonReply(text);
 }
 
 function cvHtml(cv){
@@ -472,7 +534,7 @@ async function tailor(id, force=false){
   let cv = force ? null : store.get("tl_"+id, null);
   try{
     if(!cv){
-      cv = await askClaude(`# الوظيفة المستهدفة\n${jobText(j)}\n\n# السيرة الذاتية الأصلية للمرشح\n${cvText}\n\nأعد صياغة السيرة لتناسب هذه الوظيفة وفق القواعد، وأرجع JSON فقط.`);
+      cv = await askAI(`# الوظيفة المستهدفة\n${jobText(j)}\n\n# السيرة الذاتية الأصلية للمرشح\n${cvText}\n\nأعد صياغة السيرة لتناسب هذه الوظيفة وفق القواعد، وأرجع JSON فقط.`);
       store.set("tl_"+id, cv);
     }
   }catch(e){ $("#tlBody").innerHTML = `<div class="loading">❌ ${esc(e.message)}</div>`; return; }
