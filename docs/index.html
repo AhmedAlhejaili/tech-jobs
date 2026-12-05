@@ -123,6 +123,7 @@
     <div class="actions">
       <a class="btn ghost" href="jobs.xlsx" download>تحميل Excel</a>
       <button class="btn ghost" id="cvBtn">📄 سيرتي الذاتية</button>
+      <button class="btn ghost" id="extBtn">🔗 وظيفة من موقع آخر</button>
       <button class="btn ghost" id="setBtn">الإعدادات</button>
     </div>
   </div>
@@ -188,8 +189,23 @@
     <div id="cvState" class="hint"></div>
     <label class="drop" id="drop">اضغط لاختيار سيرتك الذاتية أو اسحبها هنا<br><small>PDF أو Word (docx)</small>
       <input type="file" id="cvFile" accept=".pdf,.docx" hidden></label>
-    <p class="hint">السيرة تُقرأ وتُحفظ في متصفحك فقط، ولا تُرفع للموقع. عند التعديل يُرسل نصها مع تفاصيل الوظيفة إلى Anthropic.</p>
+    <p class="hint">السيرة تُقرأ وتُحفظ في متصفحك فقط، ولا تُرفع للموقع. عند التعديل يُرسل نصها مع تفاصيل الوظيفة إلى مزوّد الذكاء الاصطناعي اللي اخترته.</p>
     <button class="btn" id="cvDelete">حذف السيرة من المتصفح</button>
+  </div>
+</dialog>
+
+<dialog id="extDlg" style="width:min(720px,96vw)">
+  <div class="dlg-head"><h2>سيرة لوظيفة من موقع آخر</h2><button class="close" data-close>×</button></div>
+  <div class="dlg-body set">
+    <label for="extUrl">رابط إعلان الوظيفة</label>
+    <input type="text" id="extUrl" dir="ltr" placeholder="https://..." autocomplete="off">
+    <details id="extMore" style="margin-top:10px"><summary class="hint" style="cursor:pointer">الصفحة تحتاج تسجيل دخول (مثل LinkedIn)؟ الصق نص الإعلان هنا</summary>
+      <textarea id="extText" rows="7" style="width:100%;margin-top:8px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit" placeholder="انسخ المسمى والوصف والمتطلبات من صفحة الإعلان والصقها هنا"></textarea>
+    </details>
+    <p class="hint">الذكاء الاصطناعي يفتح الرابط ويقرأ الإعلان، ثم يعدّل سيرتك عليه. الصفحات اللي تحتاج تسجيل دخول ما يقدر يفتحها، فالصق نصها بدل الرابط.</p>
+    <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="extGo">📄 جهّز السيرة</button>
+    <div id="extMsg" class="hint" style="margin-top:10px"></div>
+    <div id="extList"></div>
   </div>
 </dialog>
 
@@ -427,18 +443,21 @@ function parseJsonReply(text){
   try { return JSON.parse(text.slice(a,b+1)); } catch(e){ throw new Error("الرد انقطع أو ما كان بصيغة صحيحة، جرّب إعادة التوليد."); }
 }
 
-async function askAI(prompt){
+// opts: {system, web} — web=true يسمح للموديل بفتح الروابط
+async function askAI(prompt, opts={}){
   const key = cleanKey(store.get("ai_key",""));
   if(!key) throw new Error("أضف مفتاح Gemini أو Claude من الإعدادات أولاً.");
-  return aiProvider()==="gemini" ? askGemini(prompt, key) : askClaude(prompt, key);
+  return aiProvider()==="gemini" ? askGemini(prompt, key, null, opts) : askClaude(prompt, key, opts);
 }
 
-async function askClaude(prompt, key){
+async function askClaude(prompt, key, opts={}){
   let model = store.get("ai_model",""); if(!/^claude/.test(model)) model = "claude-sonnet-5-5";
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method:"POST",
-    headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-    body: JSON.stringify({model, max_tokens:6000, system:SYSTEM_PROMPT, messages:[{role:"user",content:prompt}]}),
+    headers:Object.assign({"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      opts.web ? {"anthropic-beta":"web-fetch-2025-09-10"} : {}),
+    body: JSON.stringify(Object.assign({model, max_tokens:6000, system:opts.system||SYSTEM_PROMPT, messages:[{role:"user",content:prompt}]},
+      opts.web ? {tools:[{type:"web_fetch_20250910", name:"web_fetch", max_uses:3}]} : {})),
   });
   const body = await r.text();
   if(!r.ok){
@@ -453,21 +472,21 @@ async function askClaude(prompt, key){
 }
 
 const GEMINI_DEFAULT = "gemini-3.8-flash", GEMINI_FALLBACK = "gemini-flash-latest";
-async function askGemini(prompt, key, modelOverride){
+async function askGemini(prompt, key, modelOverride, opts={}){
   let model = modelOverride || store.get("ai_model",""); const custom = /^gemini/.test(model);
   if(!custom) model = GEMINI_DEFAULT;
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method:"POST",
     headers:{"content-type":"application/json","x-goog-api-key":key},
-    body: JSON.stringify({
-      systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},
+    body: JSON.stringify(Object.assign({
+      systemInstruction:{parts:[{text:opts.system||SYSTEM_PROMPT}]},
       contents:[{role:"user", parts:[{text:prompt}]}],
-      generationConfig:{maxOutputTokens:16384, temperature:0.4, responseMimeType:"application/json"},
-    }),
+      generationConfig:Object.assign({maxOutputTokens:16384, temperature:0.4}, opts.web ? {} : {responseMimeType:"application/json"}),
+    }, opts.web ? {tools:[{url_context:{}}]} : {})),
   });
   const body = await r.text();
   if(!r.ok){
-    if(r.status===404 && !custom && !modelOverride) return askGemini(prompt, key, GEMINI_FALLBACK);
+    if(r.status===404 && !custom && !modelOverride) return askGemini(prompt, key, GEMINI_FALLBACK, opts);
     if(r.status===404) throw new Error(`الموديل ${model} غير متاح. امسح خانة الموديل من الإعدادات واتركها فاضية.`);
     if(/API_KEY_INVALID|API key not valid|API key expired/i.test(body) || r.status===401) throw new Error("مفتاح Gemini غير صحيح أو منتهي. أنشئ مفتاحاً جديداً من aistudio.google.com/apikey.");
     if(r.status===403) throw new Error("مفتاح Gemini ما عنده صلاحية على Gemini API. أنشئه من aistudio.google.com/apikey بدل Google Cloud.");
@@ -480,6 +499,11 @@ async function askGemini(prompt, key, modelOverride){
   const d = JSON.parse(body); const c = (d.candidates||[])[0];
   if(!c){ throw new Error("Gemini رفض الطلب" + (d.promptFeedback&&d.promptFeedback.blockReason ? ` (${d.promptFeedback.blockReason})` : "") + ". جرّب مرة ثانية."); }
   const text = ((c.content||{}).parts||[]).filter(p=>p.text && !p.thought).map(p=>p.text).join("");
+  if(opts.web){
+    const um = ((c.urlContextMetadata||c.url_context_metadata||{}).urlMetadata||[]);
+    if(um.length && !um.some(m=>/SUCCESS/.test(m.urlRetrievalStatus||m.url_retrieval_status||"")))
+      throw new Error("ما قدرت أفتح صفحة الإعلان. غالباً الموقع يحتاج تسجيل دخول أو يمنع القراءة الآلية. الصق نص الإعلان في الخانة تحت الرابط.");
+  }
   if(!text && c.finishReason) throw new Error(`Gemini ما رجّع نتيجة (${c.finishReason}). جرّب إعادة التوليد.`);
   return parseJsonReply(text);
 }
@@ -525,7 +549,7 @@ function downloadPdf(){
 }
 
 async function tailor(id, force=false){
-  const j = JOBS.find(x=>x.id===id); if(!j) return;
+  const j = JOBS.find(x=>x.id===id) || store.get("ext_jobs",[]).find(x=>x.id===id); if(!j) return;
   const cvText = store.get("cv_text","");
   if(!cvText){ toast("ارفع سيرتك الذاتية أولاً"); cvState(); $("#cvDlg").showModal(); return; }
   $("#tlTitle").textContent = "سيرة مخصصة: " + j.title; $("#tlCo").textContent = j.company;
@@ -560,10 +584,60 @@ async function tailor(id, force=false){
   $("#dlDoc").onclick = ()=>downloadWord(cv, j);
 }
 
+// ============================================================ وظيفة من موقع آخر
+const EXTRACT_PROMPT = `أنت مساعد يستخرج بيانات إعلان وظيفة.
+القواعد:
+1. انقل المعلومات كما هي في الإعلان فقط. لا تخترع ولا تكمّل أي معلومة غير مكتوبة.
+2. إذا ما قدرت تفتح الصفحة، أو كانت صفحة تسجيل دخول، أو ما كانت إعلان وظيفة، أرجع found=false مع السبب بالعربي، واترك باقي الحقول فاضية.
+3. أرجع JSON فقط بدون أي نص قبله أو بعده، بهذا الشكل:
+{"found":true,"reason":"","title":"","company":"","cities":"","description":"","duties":"","qualifications":"","experience":"","skills":"","languages":""}`;
+
+function normUrl(u){
+  u = String(u||"").trim(); if(!u) return "";
+  if(!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes(".") ? x.href : ""; } catch { return ""; }
+}
+function extList(){
+  const L = store.get("ext_jobs",[]);
+  $("#extList").innerHTML = L.length ? `<label style="margin-top:18px">وظائف سابقة</label>` + L.map(j=>`
+    <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)">
+      <div style="flex:1;min-width:0"><b>${esc(j.title)}</b><div class="hint" style="margin:0">${esc(j.company||"")}${j.host?" · "+esc(j.host):""}</div></div>
+      ${j.url?`<a class="btn sm" href="${esc(j.url)}" target="_blank" rel="noopener">الإعلان</a>`:""}
+      <button class="btn sm cv" data-tailor="${esc(j.id)}">📄 السيرة</button>
+      <button class="btn sm" data-extdel="${esc(j.id)}" title="حذف">×</button>
+    </div>`).join("") : "";
+}
+$("#extBtn").onclick = ()=>{ $("#extMsg").textContent=""; extList(); $("#extDlg").showModal(); setTimeout(()=>$("#extUrl").focus(),50); };
+$("#extGo").onclick = async ()=>{
+  const raw = $("#extUrl").value, url = normUrl(raw), text = $("#extText").value.trim();
+  if(raw.trim() && !url){ $("#extMsg").textContent = "❌ الرابط غير صحيح."; return; }
+  if(!url && !text){ $("#extMsg").textContent = "❌ الصق رابط الإعلان أو نصه."; return; }
+  if(!store.get("cv_text","")){ toast("ارفع سيرتك الذاتية أولاً"); cvState(); $("#cvDlg").showModal(); return; }
+  const btn = $("#extGo"); btn.disabled = true;
+  $("#extMsg").innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> ${text ? "جاري قراءة الإعلان…" : "جاري فتح الرابط وقراءة الإعلان…"}`;
+  try{
+    const prompt = text
+      ? `استخرج بيانات الوظيفة من نص الإعلان التالي${url?` (رابطه: ${url})`:""}:\n\n${text.slice(0,20000)}`
+      : `افتح هذا الرابط واقرأ إعلان الوظيفة فيه، ثم استخرج بياناته:\n${url}`;
+    const d = await askAI(prompt, {system:EXTRACT_PROMPT, web:!text});
+    if(!d || d.found===false || !(d.title||d.description)){
+      throw new Error((d&&d.reason ? d.reason + ". " : "ما لقيت إعلان وظيفة في الصفحة. ") + "جرّب تلصق نص الإعلان في الخانة تحت الرابط.");
+    }
+    const j = {id:"ext-"+Date.now().toString(36), url, host: url ? new URL(url).hostname.replace(/^www\./,"") : "",
+      title:d.title||"وظيفة", company:d.company||"", cities:d.cities||"", description:d.description||"", duties:d.duties||"",
+      qualifications:d.qualifications||"", experience:d.experience||"", skills:d.skills||"", languages:d.languages||"", added:new Date().toISOString()};
+    const L = store.get("ext_jobs",[]).filter(x=>!(url && x.url===url)); L.unshift(j); store.set("ext_jobs", L.slice(0,30));
+    $("#extUrl").value = ""; $("#extText").value = ""; $("#extMsg").textContent = ""; extList();
+    $("#extDlg").close(); tailor(j.id);
+  }catch(e){ $("#extMsg").textContent = "❌ " + e.message; if(/الصق نص/.test(e.message)) $("#extMore").open = true; }
+  finally{ btn.disabled = false; }
+};
+
 // ============================================================ الأحداث
 document.addEventListener("click", e=>{
   const t=e.target.closest("[data-tailor]"); if(t){ tailor(t.dataset.tailor); return; }
   const rt=e.target.closest("[data-retailor]"); if(rt){ tailor(rt.dataset.retailor, true); return; }
+  const xd=e.target.closest("[data-extdel]"); if(xd){ const id=xd.dataset.extdel; store.set("ext_jobs", store.get("ext_jobs",[]).filter(x=>x.id!==id)); store.del("tl_"+id); extList(); return; }
   const v=e.target.closest("[data-view]"); if(v){ VIEW=v.dataset.view; if(VIEW==="hidden"||VIEW==="applied") $("#status").value=""; render(); return; }
   const m=e.target.closest("[data-mark]"); if(m){ mark(m.dataset.id, m.dataset.mark); return; }
   const d=e.target.closest("[data-details]"); if(d){ details(d.dataset.details); return; }
