@@ -4,7 +4,8 @@
 وتصديرها إلى PDF أو Word.
 
 مزوّد الذكاء الاصطناعي يُضبط من ملف .env:
-  AI_PROVIDER=anthropic         (أو openai للمزودات المتوافقة مثل LM Studio المحلي)
+  AI_PROVIDER=gemini            (أو anthropic، أو openai للمزودات المتوافقة مثل LM Studio المحلي)
+  GEMINI_API_KEY=...
   ANTHROPIC_API_KEY=...
   ANTHROPIC_MODEL=claude-sonnet-5-5
   OPENAI_BASE_URL=http://localhost:1234/v1
@@ -125,8 +126,8 @@ def _post_json(url, headers, body, timeout=180):
         body = e.read().decode("utf-8", "replace")
         if "credit balance is too low" in body:
             raise RuntimeError("رصيد حساب Anthropic API غير كافٍ. اشحن الرصيد من console.anthropic.com ← Plans & Billing، أو استخدم LM Studio المجاني (AI_PROVIDER=openai في ملف .env).")
-        if e.code == 401:
-            raise RuntimeError("مفتاح الذكاء الاصطناعي غير صحيح أو ملغى. راجع ANTHROPIC_API_KEY في ملف .env.")
+        if e.code == 401 or "API_KEY_INVALID" in body or "API key not valid" in body:
+            raise RuntimeError("مفتاح الذكاء الاصطناعي غير صحيح أو ملغى. راجع المفتاح في ملف .env.")
         if e.code == 429:
             raise RuntimeError("تجاوزت حد الطلبات المسموح مؤقتاً. انتظر دقيقة وجرّب مرة ثانية.")
         if e.code in (500, 502, 503, 529):
@@ -136,9 +137,32 @@ def _post_json(url, headers, body, timeout=180):
         raise RuntimeError(f"تعذر الاتصال بمزوّد الذكاء الاصطناعي: {e.reason}. لو تستخدم LM Studio تأكد إن Local Server شغّال.")
 
 
-def _ask_llm(user_prompt):
+def _ask_llm(user_prompt, system=None, json_mode=True):
     load_dotenv(BASE_DIR / ".env", override=True)
     provider = os.getenv("AI_PROVIDER", "anthropic").strip().lower()
+    system = system or SYSTEM_PROMPT
+
+    if provider == "gemini":
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("أضف GEMINI_API_KEY في ملف .env (مفتاح مجاني من aistudio.google.com/apikey)")
+        model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.8-flash"
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {"maxOutputTokens": 16384, "temperature": 0.3,
+                                 **({"responseMimeType": "application/json"} if json_mode else {})},
+        }
+        url = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+        try:
+            res = _post_json(url.format(model), {"x-goog-api-key": key}, body)
+        except RuntimeError as e:
+            if "(404)" in str(e) and not os.getenv("GEMINI_MODEL", "").strip():
+                res = _post_json(url.format("gemini-flash-latest"), {"x-goog-api-key": key}, body)
+            else:
+                raise
+        cand = (res.get("candidates") or [{}])[0]
+        return "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []) if not p.get("thought"))
 
     if provider == "anthropic":
         key = os.getenv("ANTHROPIC_API_KEY", "").strip()
@@ -150,7 +174,7 @@ def _ask_llm(user_prompt):
             {
                 "model": os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
                 "max_tokens": 6000,
-                "system": SYSTEM_PROMPT,
+                "system": system,
                 "messages": [{"role": "user", "content": user_prompt}],
             },
         )
@@ -165,14 +189,14 @@ def _ask_llm(user_prompt):
             {
                 "model": os.getenv("OPENAI_MODEL", "local-model"),
                 "temperature": 0.3,
-                "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                "messages": [{"role": "system", "content": system},
                              {"role": "user", "content": user_prompt}],
             },
             timeout=600,
         )
         return res["choices"][0]["message"]["content"]
 
-    raise RuntimeError("قيمة AI_PROVIDER لازم تكون anthropic أو openai")
+    raise RuntimeError("قيمة AI_PROVIDER لازم تكون gemini أو anthropic أو openai")
 
 
 def _parse_json(text):

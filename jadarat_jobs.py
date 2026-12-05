@@ -404,7 +404,15 @@ def run_locked():
         return
     LOCK_FILE.write_text(str(datetime.now()), encoding="utf-8")
     try:
-        run()
+        try:
+            run()
+        except Exception as e:
+            log.exception("فشل بحث جدارات: %s", e)
+        try:
+            import other_sites
+            other_sites.run()
+        except Exception as e:
+            log.exception("فشل جلب المواقع الأخرى: %s", e)
     finally:
         try:
             LOCK_FILE.unlink()

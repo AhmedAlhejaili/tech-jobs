@@ -1,0 +1,321 @@
+# -*- coding: utf-8 -*-
+"""
+جلب وظائف الحاسب من مواقع توظيف أخرى غير جدارات
+(مثل بوابة توظيف الهيئة الملكية للجبيل وينبع، أو صفحة الوظائف في موقع أي شركة).
+
+- قائمة المواقع في docs/sites.json داخل المستودع. تضيفها من الموقع (زر «إضافة موقع»)
+  أو تكتبها يدوياً في الملف.
+- يفتح كل موقع بمتصفح حقيقي (Playwright) عشان المواقع اللي تحمّل الوظائف بالجافاسكربت.
+- يستخرج قائمة الوظائف بالذكاء الاصطناعي إذا ضُبط مفتاح في .env، وإلا بطريقة تلقائية من الروابط.
+- يفتح كل وظيفة تقنية جديدة ويحفظ نص إعلانها، ثم يرفع النتائج للموقع (docs/other_jobs.json)
+  ويرسل تنبيه تيليجرام بالجديد.
+
+التشغيل لحاله:  .venv\\Scripts\\python.exe other_sites.py
+ويشتغل تلقائياً بعد بحث جدارات اليومي.
+"""
+import hashlib
+import json
+import logging
+import os
+import re
+import sys
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+from dotenv import load_dotenv
+
+import job_filter
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
+DB_FILE = DATA_DIR / "other_jobs_db.json"
+SITES_PATH = "docs/sites.json"
+OUT_PATH = "docs/other_jobs.json"
+log = logging.getLogger("jadarat")
+
+MAX_PAGES = 3          # صفحات القائمة لكل موقع
+MAX_DETAILS = 40       # أقصى عدد إعلانات جديدة تُفتح لكل موقع في التشغيل الواحد
+GENERIC_LINK = re.compile(
+    r"^(تفاصيل(\s*الوظيفة)?|التفاصيل|تقدم(\s*الآن)?|قدّم(\s*الآن)?|التقديم|اقرأ المزيد|المزيد|عرض|"
+    r"apply(\s*now)?|details|view|more|read more|learn more|see more)$", re.I)
+JOB_HREF = re.compile(r"/(jobs?|vacanc|career|opening|position|requisition|wazaif|وظائف|وظيفة)", re.I)
+NON_JOB_HREF = re.compile(r"(job-search|search-results|login|register|signin|sign-in|faq|privacy|terms|"
+                          r"feedback|contact|site-map|sitemap|job-application|/apply)", re.I)
+
+EXTRACT_SYSTEM = """أنت مساعد يستخرج قائمة الوظائف من صفحة موقع توظيف.
+القواعد:
+1. استخرج الوظائف المعروضة في الصفحة فقط، ولا تخترع أي وظيفة أو معلومة.
+2. رابط كل وظيفة لازم يكون رقمه من قائمة الروابط المرقمة [n]. إذا ما لها رابط خاص، اكتب -1.
+3. next_page: رقم رابط الصفحة التالية من نتائج الوظائف إن وجد، وإلا -1.
+4. أرجع JSON فقط بهذا الشكل:
+{"jobs":[{"title":"","link":-1,"company":"","city":"","date":"","deadline":""}],"next_page":-1}"""
+
+
+def _id(url, title):
+    return "o-" + hashlib.sha1(f"{url}|{title}".encode("utf-8")).hexdigest()[:16]
+
+
+def _host(url):
+    return urlparse(url).hostname.replace("www.", "") if url else ""
+
+
+# ----------------------------------------------------------------- قائمة المواقع
+def load_sites():
+    """من المستودع أولاً (عشان المواقع المضافة من الموقع)، وإلا من الملف المحلي."""
+    load_dotenv(BASE_DIR / ".env")
+    repo = os.getenv("GITHUB_REPO", "AhmedAlhejaili/tech-jobs").strip()
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    data = None
+    try:
+        if token:
+            req = urllib.request.Request(f"https://api.github.com/repos/{repo}/contents/{SITES_PATH}?ref=main", headers={
+                "Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw+json",
+                "User-Agent": "tech-jobs"})
+        else:
+            req = urllib.request.Request(f"https://raw.githubusercontent.com/{repo}/main/{SITES_PATH}",
+                                         headers={"User-Agent": "tech-jobs"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        (BASE_DIR / SITES_PATH).parent.mkdir(exist_ok=True)
+        (BASE_DIR / SITES_PATH).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as e:
+        log.warning("تعذر قراءة قائمة المواقع من GitHub (%s)، أستخدم النسخة المحلية.", e)
+        try:
+            data = json.loads((BASE_DIR / SITES_PATH).read_text(encoding="utf-8"))
+        except Exception:
+            data = {"sites": []}
+    sites = [s for s in data.get("sites", []) if s.get("url", "").startswith("http")]
+    for s in sites:
+        s.setdefault("name", _host(s["url"]))
+        s["id"] = s.get("id") or hashlib.sha1(s["url"].encode()).hexdigest()[:10]
+    return sites
+
+
+# ----------------------------------------------------------------- قراءة الصفحات
+def read_page(page, url):
+    page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=20000)
+    except Exception:
+        pass
+    for _ in range(4):  # بعض المواقع تحمّل باقي الوظائف عند النزول
+        page.mouse.wheel(0, 4000)
+        page.wait_for_timeout(700)
+    links = page.evaluate("""() => {
+        const seen = new Set(), out = [];
+        for (const a of document.querySelectorAll('a[href]')) {
+            const h = a.href, t = (a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\\s+/g,' ').trim();
+            if (!/^https?:/.test(h) || !t) continue;
+            const k = h + '|' + t; if (seen.has(k)) continue; seen.add(k);
+            let ctx = '', el = a;
+            for (let i = 0; i < 4 && el; i++) { el = el.parentElement; if (el && el.innerText.length > t.length + 15) { ctx = el.innerText; break; } }
+            out.push({t: t.slice(0, 160), h, ctx: ctx.replace(/\\s+/g,' ').trim().slice(0, 300)});
+        }
+        return out;
+    }""")
+    text = page.evaluate("() => (document.querySelector('main') || document.body).innerText")
+    return links, re.sub(r"\n\s*\n+", "\n", text or "")
+
+
+def _ai_ready():
+    load_dotenv(BASE_DIR / ".env", override=True)
+    prov = os.getenv("AI_PROVIDER", "anthropic").strip().lower()
+    if prov == "gemini":
+        return bool(os.getenv("GEMINI_API_KEY", "").strip())
+    if prov == "anthropic":
+        return bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    return prov == "openai"
+
+
+def extract_ai(url, links, text):
+    from cv_tailor import _ask_llm, _parse_json
+    L = links[:350]
+    numbered = "\n".join(f"[{i}] {l['t']} -> {l['h']}" for i, l in enumerate(L))
+    prompt = f"رابط الصفحة: {url}\n\n# نص الصفحة\n{text[:14000]}\n\n# الروابط المرقمة\n{numbered}\n\nاستخرج الوظائف وأرجع JSON فقط."
+    d = _parse_json(_ask_llm(prompt, system=EXTRACT_SYSTEM))
+    jobs = []
+    for j in d.get("jobs", []):
+        title = str(j.get("title") or "").strip()
+        if not title:
+            continue
+        i = j.get("link", -1)
+        link = L[i]["h"] if isinstance(i, int) and 0 <= i < len(L) else ""
+        jobs.append({"title": title, "url": link, "company": j.get("company") or "", "cities": j.get("city") or "",
+                     "date": j.get("date") or "", "deadline": j.get("deadline") or ""})
+    n = d.get("next_page", -1)
+    nxt = L[n]["h"] if isinstance(n, int) and 0 <= n < len(L) else ""
+    return jobs, nxt
+
+
+def extract_links(url, links):
+    """بدون ذكاء اصطناعي: روابط شكلها روابط إعلانات وظائف."""
+    host = _host(url)
+    by_href = {}
+    for l in links:
+        h = l["h"].split("#")[0]
+        if _host(h) != host or h.rstrip("/") == url.rstrip("/"):
+            continue
+        if not JOB_HREF.search(urlparse(h).path) or NON_JOB_HREF.search(h):
+            continue
+        t = l["t"]
+        if GENERIC_LINK.match(t) or len(t) < 3 or len(t) > 140:
+            by_href.setdefault(h, None)
+            continue
+        if not by_href.get(h):
+            by_href[h] = t
+    jobs = [{"title": t, "url": h, "company": "", "cities": "", "date": "", "deadline": ""}
+            for h, t in by_href.items() if t]
+    nxt = ""
+    for l in links:
+        if re.fullmatch(r"(التالي|الصفحة التالية|next|›|»|>)", l["t"].strip(), re.I) and _host(l["h"]) == host:
+            nxt = l["h"]
+            break
+    return jobs, nxt
+
+
+def read_details(page, url):
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        try:
+            page.wait_for_load_state("networkidle", timeout=12000)
+        except Exception:
+            pass
+        text = page.evaluate("() => (document.querySelector('main, article, [role=main]') || document.body).innerText")
+        text = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", text or "")).strip()
+        return text[:6000]
+    except Exception as e:
+        log.warning("تعذر فتح تفاصيل %s: %s", url, e)
+        return ""
+
+
+# ----------------------------------------------------------------- التشغيل
+def scrape_site(page, site, use_ai):
+    found, url, seen_pages = [], site["url"], set()
+    method = "ai" if use_ai else "links"
+    for _ in range(MAX_PAGES):
+        if not url or url in seen_pages:
+            break
+        seen_pages.add(url)
+        links, text = read_page(page, url)
+        jobs, nxt = [], ""
+        if use_ai:
+            try:
+                jobs, nxt = extract_ai(url, links, text)
+            except Exception as e:
+                log.warning("الاستخراج بالذكاء الاصطناعي فشل لـ %s (%s)، أجرّب الروابط.", site["name"], e)
+                method = "links"
+        if not jobs:
+            jobs, nxt = extract_links(url, links)
+            if jobs:
+                method = "links"
+        for j in jobs:
+            j["url"] = j["url"] or url
+        found.extend(jobs)
+        url = nxt
+    uniq = {}
+    for j in found:
+        uniq.setdefault(_id(j["url"], j["title"]), j)
+    return list(uniq.values()), method
+
+
+def run():
+    load_dotenv(BASE_DIR / ".env")
+    sites = load_sites()
+    if not sites:
+        log.info("لا توجد مواقع إضافية في %s", SITES_PATH)
+        publish({"updated": datetime.now().strftime("%Y-%m-%d %H:%M"), "new_ids": [], "sites": [], "jobs": []})
+        return []
+    cfg = json.loads((BASE_DIR / "config.json").read_text(encoding="utf-8"))
+    try:
+        db = json.loads(DB_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        db = {}
+    use_ai = _ai_ready()
+    log.info("=== مواقع أخرى: %s موقع (الاستخراج: %s)", len(sites), "ذكاء اصطناعي" if use_ai else "روابط")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    new_ids, statuses, current = [], [], set()
+
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=cfg.get("headless", True))
+        ctx = browser.new_context(locale="ar-SA", viewport={"width": 1366, "height": 900})
+        page = ctx.new_page()
+        for s in sites:
+            st = {"id": s["id"], "name": s["name"], "url": s["url"], "checked": now, "total": 0, "tech": 0, "error": ""}
+            try:
+                jobs, method = scrape_site(page, s, use_ai)
+                st["method"] = method
+                opened = 0
+                for j in jobs:
+                    jid = _id(j["url"], j["title"])
+                    rec = db.get(jid)
+                    if not rec:
+                        rec = {"id": jid, "title": j["title"], "url": j["url"], "first_seen": now,
+                               "cities": "", "description": "", "end_date": ""}
+                    rec.update({k: v for k, v in j.items() if v})
+                    rec.update({"site_id": s["id"], "site": s["name"], "company": rec.get("company") or s["name"],
+                                "last_seen": now})
+                    wanted, cat = job_filter.is_wanted(rec, cfg)
+                    rec["category"] = cat
+                    if wanted and not rec.get("description") and rec["url"] != s["url"] and opened < MAX_DETAILS:
+                        rec["description"] = read_details(page, rec["url"])
+                        opened += 1
+                        wanted, cat = job_filter.is_wanted(rec, cfg)
+                        rec["category"] = cat
+                    if jid not in db and wanted:
+                        new_ids.append(jid)
+                    db[jid] = rec
+                    current.add(jid)
+                    st["total"] += 1
+                    st["tech"] += 1 if wanted else 0
+                if not jobs:
+                    st["error"] = "ما لقيت وظائف في الصفحة. تأكد إن الرابط لصفحة قائمة الوظائف نفسها."
+                log.info("%s: %s وظيفة، منها %s تقنية", s["name"], st["total"], st["tech"])
+            except Exception as e:
+                st["error"] = "تعذر فتح الموقع: " + str(e).split("\n")[0][:150]
+                log.error("فشل موقع %s: %s", s["name"], e)
+                # نحتفظ بوظائفه السابقة إذا فشل الفتح مؤقتاً
+                current.update(k for k, v in db.items() if v.get("site_id") == s["id"])
+            statuses.append(st)
+        browser.close()
+
+    # الوظائف اللي اختفت من مواقعها أو مواقع محذوفة: تنشال
+    site_ids = {s["id"] for s in sites}
+    db = {k: v for k, v in db.items() if k in current and v.get("site_id") in site_ids}
+    DB_FILE.write_text(json.dumps(db, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    jobs = [v for v in db.values() if job_filter.is_wanted(v, cfg)[0]]
+    publish({"updated": now, "new_ids": new_ids, "sites": statuses, "jobs": jobs})
+
+    if new_ids and cfg.get("telegram_enabled"):
+        try:
+            from notifier_telegram import notify_new_jobs
+            notify_new_jobs([db[i] for i in new_ids])
+        except Exception as e:
+            log.error("فشل تنبيه تيليجرام للمواقع الأخرى: %s", e)
+    return new_ids
+
+
+def publish(payload):
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    docs = BASE_DIR / "docs"
+    if docs.exists():
+        (docs / "other_jobs.json").write_bytes(data)
+    if os.getenv("GITHUB_ACTIONS") != "true":
+        try:
+            from publish_github import publish as gh
+            gh({OUT_PATH: data}, f"تحديث وظائف المواقع الأخرى {payload['updated']}")
+        except Exception as e:
+            log.error("فشل رفع وظائف المواقع الأخرى لـ GitHub: %s", e)
+
+
+if __name__ == "__main__":
+    if not log.handlers:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s",
+                            handlers=[logging.StreamHandler(sys.stdout)])
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    run()

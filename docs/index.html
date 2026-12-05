@@ -34,6 +34,15 @@
   .btn.sm{padding:6px 11px;font-size:13px;border-radius:8px}
 
   main{max-width:1280px;margin:-48px auto 40px;padding:0 20px}
+  .src{display:flex;gap:6px;max-width:1280px;margin:14px auto 0}
+  .src button{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:6px 16px;font-weight:700;cursor:pointer}
+  .src button.on{background:#fff;color:var(--brand);border-color:#fff}
+  .sites{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:16px 0 0}
+  .sites .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sites .hd h3{margin:0;font-size:16px}
+  .site{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+  .site:first-of-type{margin-top:10px}
+  .site .nm{flex:1;min-width:180px}.site .nm a{color:var(--muted);font-size:12px;word-break:break-all}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
   .stat{background:var(--card);border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow);cursor:pointer;border:2px solid transparent;transition:border-color .15s}
   .stat.active{border-color:var(--brand)}
@@ -121,16 +130,26 @@
       <div class="sub" id="sub">جاري التحميل…</div>
     </div>
     <div class="actions">
-      <a class="btn ghost" href="jobs.xlsx" download>تحميل Excel</a>
+      <a class="btn ghost" href="jobs.xlsx" download id="xlsBtn">تحميل Excel</a>
       <button class="btn ghost" id="cvBtn">📄 سيرتي الذاتية</button>
       <button class="btn ghost" id="extBtn">🔗 وظيفة من موقع آخر</button>
       <button class="btn ghost" id="setBtn">الإعدادات</button>
     </div>
   </div>
+  <nav class="src" id="src">
+    <button data-src="jadarat">جدارات</button>
+    <button data-src="other">مواقع أخرى</button>
+  </nav>
 </header>
 
 <main>
   <div class="stats" id="stats"></div>
+  <section class="sites" id="sitesPanel" hidden>
+    <div class="hd"><h3>مواقع التوظيف المتابَعة</h3>
+      <button class="btn sm" style="margin-inline-start:auto;background:var(--brand);color:#fff;border-color:var(--brand)" id="addSiteBtn">➕ إضافة موقع</button></div>
+    <div id="sitesList"></div>
+    <p class="hint" style="margin:10px 0 0">الموقع يتحدّث مع بحث جدارات اليومي على جهازك. تظهر هنا وظائف الحاسب فقط من كل موقع.</p>
+  </section>
 
   <div class="filters">
     <input type="search" id="q" placeholder="ابحث في المسمى، الجهة، المهارات، الوصف…">
@@ -177,6 +196,9 @@
     <input type="text" id="aiModel" placeholder="اتركه فاضياً للافتراضي">
     <p class="hint">مفتاح Gemini مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> ويبدأ بـ <code>AIza</code>. مفتاح Claude يبدأ بـ <code>sk-ant-</code>.</p>
     <p class="hint">المفتاح يُحفظ في هذا المتصفح فقط، ويُرسل مباشرة إلى Google أو Anthropic عند تعديل السيرة. لا تستخدم هذا الموقع من جهاز عام.</p>
+    <label for="ghTok">توكن GitHub (لإضافة مواقع التوظيف من هنا)</label>
+    <input type="password" id="ghTok" placeholder="github_pat_..." autocomplete="off">
+    <p class="hint">نفس التوكن اللي في ملف <code>.env</code> على جهازك (صلاحية Contents على مستودع tech-jobs فقط). يُحفظ في هذا المتصفح فقط.</p>
     <p class="hint">كلمات البحث تُعدّل من ملف <code>config.json</code> في المستودع: <a id="cfgLink" target="_blank" rel="noopener">فتح الملف</a></p>
     <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="saveSet">حفظ</button>
     <button class="btn" id="clearKey" style="margin-inline-start:8px">مسح المفتاح</button>
@@ -206,6 +228,20 @@
     <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="extGo">📄 جهّز السيرة</button>
     <div id="extMsg" class="hint" style="margin-top:10px"></div>
     <div id="extList"></div>
+  </div>
+</dialog>
+
+<dialog id="siteDlg" style="width:min(620px,96vw)">
+  <div class="dlg-head"><h2>إضافة موقع توظيف</h2><button class="close" data-close>×</button></div>
+  <div class="dlg-body set">
+    <label for="siteName">اسم الموقع</label>
+    <input type="text" id="siteName" placeholder="مثال: الهيئة الملكية للجبيل وينبع">
+    <label for="siteUrl">رابط صفحة قائمة الوظائف</label>
+    <input type="text" id="siteUrl" dir="ltr" placeholder="https://careers.example.com/jobs">
+    <p class="hint">حط رابط الصفحة اللي تعرض قائمة الوظائف نفسها، مو الصفحة الرئيسية للموقع. مثال: صفحة «البحث عن وظيفة» أو «الوظائف الشاغرة».</p>
+    <p class="hint" id="siteTokHint"></p>
+    <button class="btn" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="siteSave">حفظ الموقع</button>
+    <div id="siteMsg" class="hint" style="margin-top:10px"></div>
   </div>
 </dialog>
 
@@ -244,13 +280,18 @@ const wanted = j => ENABLED.includes(j.category);
 
 $("#cfgLink").href = `https://github.com/${REPO}/edit/main/config.json`;
 
+let SRC = location.hash==="#other" ? "other" : "jadarat", SITE_STATUS = [], SITES = [];
 async function load(){
-  const r = await fetch("jobs.json?" + Date.now());
-  if(!r.ok){ $("#sub").textContent = "لا توجد بيانات بعد"; render(); return; }
+  document.querySelectorAll("#src button").forEach(b=>b.classList.toggle("on", b.dataset.src===SRC));
+  $("#sitesPanel").hidden = SRC!=="other"; $("#xlsBtn").hidden = SRC==="other";
+  const r = await fetch((SRC==="other" ? "other_jobs.json?" : "jobs.json?") + Date.now()).catch(()=>null);
+  if(SRC==="other"){ await loadSites(); }
+  if(!r || !r.ok){ JOBS=[]; NEW_IDS=new Set(); SITE_STATUS=[]; $("#sub").textContent = SRC==="other" ? "مواقع أخرى · لا توجد بيانات بعد" : "لا توجد بيانات بعد"; if(SRC==="other") renderSites(); render(); return; }
   const d = await r.json();
   JOBS = d.jobs || []; NEW_IDS = new Set(d.new_ids || []);
+  if(SRC==="other"){ SITE_STATUS = d.sites || []; renderSites(); }
   JOBS.forEach(j => j.mark = MARKS[j.id] || "");
-  $("#sub").textContent = `${JOBS.filter(wanted).length} وظيفة · آخر تحديث: ${d.updated || "-"}`;
+  $("#sub").textContent = `${SRC==="other"?"مواقع أخرى · ":""}${JOBS.filter(wanted).length} وظيفة · آخر تحديث: ${d.updated || "-"}`;
   const cs=$("#cat"), cc=cs.value, cnt=c=>JOBS.filter(j=>j.category===c).length;
   cs.innerHTML = `<option value="">المجالات المختارة (${JOBS.filter(wanted).length})</option>` + ALL_CATS.map(c=>`<option value="${esc(c)}">${esc(c)} (${cnt(c)})</option>`).join("");
   cs.value = cc;
@@ -360,6 +401,7 @@ $("#setBtn").onclick = ()=>{
   $("#catChecks").innerHTML = ALL_CATS.map(x=>`<label class="switch" style="margin:4px 0"><input type="checkbox" class="catcb" value="${esc(x)}" ${ENABLED.includes(x)?"checked":""}> ${esc(x)}</label>`).join("");
   $("#aiKey").value = store.get("ai_key",""); $("#aiModel").value = store.get("ai_model","");
   $("#aiProv").value = store.get("ai_prov","auto");
+  $("#ghTok").value = store.get("gh_token","");
   $("#setDlg").showModal();
 };
 $("#saveSet").onclick = ()=>{
@@ -369,6 +411,7 @@ $("#saveSet").onclick = ()=>{
   if(key && prov!=="auto" && kind && kind!==prov){ toast(kind==="gemini" ? "هذا مفتاح Gemini، واخترت Claude كمزوّد" : "هذا مفتاح Claude، واخترت Gemini كمزوّد"); return; }
   if(key && !kind) toast("تنبيه: شكل المفتاح غير معروف. مفتاح Gemini يبدأ بـ AIza ومفتاح Claude يبدأ بـ sk-ant-");
   store.set("ai_key", key); store.set("ai_model", $("#aiModel").value.trim()); store.set("ai_prov", prov);
+  store.set("gh_token", cleanKey($("#ghTok").value));
   $("#aiKey").value = key;
   $("#setDlg").close(); if(!key || kind) toast("تم الحفظ"); load();
 };
@@ -584,6 +627,63 @@ async function tailor(id, force=false){
   $("#dlDoc").onclick = ()=>downloadWord(cv, j);
 }
 
+// ============================================================ مواقع توظيف أخرى
+const SITES_PATH = "docs/sites.json";
+const b64e = s => btoa(unescape(encodeURIComponent(s)));
+const b64d = s => decodeURIComponent(escape(atob(String(s).replace(/\s/g,""))));
+async function loadSites(){
+  try{ const r = await fetch("sites.json?" + Date.now()); SITES = r.ok ? ((await r.json()).sites || []) : []; }catch{ SITES = []; }
+}
+function renderSites(){
+  const st = Object.fromEntries(SITE_STATUS.map(x=>[x.url, x]));
+  const rows = SITES.map(s=>{
+    const x = st[s.url];
+    const info = !x ? `<span class="chip">⏳ بانتظار أول تحديث</span>`
+      : x.error ? `<span class="chip bad" title="${esc(x.error)}">⚠ ${esc(x.error.slice(0,70))}</span>`
+      : `<span class="chip ok">${x.tech} وظيفة حاسب</span><span class="chip">من ${x.total} وظيفة</span>`;
+    return `<div class="site"><div class="nm"><b>${esc(s.name)}</b><br><a href="${esc(s.url)}" target="_blank" rel="noopener" dir="ltr">${esc(s.url)}</a></div>
+      ${info}<button class="btn sm" data-sitedel="${esc(s.url)}" title="حذف الموقع">حذف</button></div>`;
+  });
+  $("#sitesList").innerHTML = rows.length ? rows.join("") : `<p class="hint" style="margin:10px 0 0">ما أضفت مواقع بعد. اضغط «إضافة موقع» وحط رابط صفحة الوظائف.</p>`;
+}
+async function ghSites(mutate){
+  const tok = store.get("gh_token","");
+  if(!tok) throw new Error("أضف توكن GitHub من الإعدادات أولاً.");
+  const api = `https://api.github.com/repos/${REPO}/contents/${SITES_PATH}`;
+  const h = {"Authorization":"Bearer "+tok, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"};
+  const g = await fetch(api + "?ref=main&t=" + Date.now(), {headers:h, cache:"no-store"});
+  if(g.status===401) throw new Error("توكن GitHub غير صحيح أو منتهي.");
+  if(g.status===403) throw new Error("توكن GitHub ما عنده صلاحية على المستودع.");
+  let sha = null, data = {sites:[]};
+  if(g.ok){ const j = await g.json(); sha = j.sha; try{ data = JSON.parse(b64d(j.content)); }catch{} }
+  else if(g.status!==404) throw new Error(`GitHub (${g.status})`);
+  data.sites = data.sites || [];
+  const msg = mutate(data);
+  const body = {message: msg, content: b64e(JSON.stringify(data, null, 2) + "\n"), branch:"main"}; if(sha) body.sha = sha;
+  const p = await fetch(api, {method:"PUT", headers:Object.assign({"Content-Type":"application/json"}, h), body: JSON.stringify(body)});
+  if(p.status===401) throw new Error("توكن GitHub غير صحيح أو منتهي.");
+  if(p.status===403 || p.status===404) throw new Error("التوكن ما عنده صلاحية الكتابة (Contents: Read and write) على مستودع tech-jobs.");
+  if(p.status===409) throw new Error("صار تعديل في نفس الوقت، جرّب مرة ثانية.");
+  if(!p.ok) throw new Error(`GitHub (${p.status})`);
+  SITES = data.sites; renderSites();
+}
+$("#addSiteBtn").onclick = ()=>{
+  $("#siteMsg").textContent = "";
+  $("#siteTokHint").innerHTML = store.get("gh_token","") ? "" : "⚠ تحتاج توكن GitHub في <b>الإعدادات</b> عشان تنحفظ المواقع في المستودع ويقرأها جهازك.";
+  $("#siteDlg").showModal(); setTimeout(()=>$("#siteName").focus(),50);
+};
+$("#siteSave").onclick = async ()=>{
+  const url = normUrl($("#siteUrl").value), name = $("#siteName").value.trim() || (url ? new URL(url).hostname.replace(/^www\./,"") : "");
+  if(!url){ $("#siteMsg").textContent = "❌ الرابط غير صحيح."; return; }
+  const b = $("#siteSave"); b.disabled = true; $("#siteMsg").textContent = "جاري الحفظ…";
+  try{
+    await ghSites(d=>{ if(d.sites.some(s=>s.url===url)) throw new Error("هذا الرابط مضاف من قبل."); d.sites.push({name, url, added:new Date().toISOString().slice(0,10)}); return `إضافة موقع توظيف: ${name}`; });
+    $("#siteName").value = ""; $("#siteUrl").value = ""; $("#siteDlg").close();
+    toast("تمت الإضافة. تظهر وظائفه بعد التحديث اليومي القادم");
+  }catch(e){ $("#siteMsg").textContent = "❌ " + e.message; }
+  finally{ b.disabled = false; }
+};
+
 // ============================================================ وظيفة من موقع آخر
 const EXTRACT_PROMPT = `أنت مساعد يستخرج بيانات إعلان وظيفة.
 القواعد:
@@ -637,6 +737,9 @@ $("#extGo").onclick = async ()=>{
 document.addEventListener("click", e=>{
   const t=e.target.closest("[data-tailor]"); if(t){ tailor(t.dataset.tailor); return; }
   const rt=e.target.closest("[data-retailor]"); if(rt){ tailor(rt.dataset.retailor, true); return; }
+  const sd=e.target.closest("[data-sitedel]"); if(sd){ const u=sd.dataset.sitedel; const nm=(SITES.find(s=>s.url===u)||{}).name||u;
+    if(confirm(`حذف «${nm}» من المواقع المتابَعة؟`)) ghSites(d=>{ d.sites=d.sites.filter(s=>s.url!==u); return `حذف موقع توظيف: ${nm}`; }).then(()=>toast("تم الحذف")).catch(err=>toast("❌ "+err.message)); return; }
+  const sr=e.target.closest("[data-src]"); if(sr){ SRC=sr.dataset.src; history.replaceState(null,"",SRC==="other"?"#other":location.pathname); VIEW="all"; load(); return; }
   const xd=e.target.closest("[data-extdel]"); if(xd){ const id=xd.dataset.extdel; store.set("ext_jobs", store.get("ext_jobs",[]).filter(x=>x.id!==id)); store.del("tl_"+id); extList(); return; }
   const v=e.target.closest("[data-view]"); if(v){ VIEW=v.dataset.view; if(VIEW==="hidden"||VIEW==="applied") $("#status").value=""; render(); return; }
   const m=e.target.closest("[data-mark]"); if(m){ mark(m.dataset.id, m.dataset.mark); return; }
