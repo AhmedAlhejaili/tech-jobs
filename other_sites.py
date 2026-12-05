@@ -95,8 +95,18 @@ def load_sites():
 
 
 # ----------------------------------------------------------------- قراءة الصفحات
+def _goto(page, url, timeout=60000):
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+    except Exception as e:
+        # بعض المواقع تحوّل لصفحة ثانية أثناء التحميل: نكمل على الصفحة اللي وصلنا لها
+        if "interrupted by another navigation" not in str(e):
+            raise
+        page.wait_for_load_state("domcontentloaded", timeout=timeout)
+
+
 def read_page(page, url):
-    page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    _goto(page, url)
     try:
         page.wait_for_load_state("networkidle", timeout=20000)
     except Exception:
@@ -116,8 +126,26 @@ def read_page(page, url):
         }
         return out;
     }""")
+    # بطاقات الوظائف اللي ما فيها روابط (زر «تفاصيل» بدل رابط)، مثل موقع سدايا
+    cards = page.evaluate("""() => {
+        const BTN = /(تفاصيل|التفاصيل|عرض الوظيفة|تقدم|قدّم|التقديم|details|view job|apply)/i;
+        const btns = [...document.querySelectorAll('a,button,[role=button]')].filter(e => BTN.test((e.innerText||'').trim()) && (e.innerText||'').trim().length < 30);
+        const count = el => btns.filter(b => el.contains(b)).length;
+        const seen = new Set(), out = [];
+        for (const b of btns) {
+            let card = b;
+            while (card.parentElement && card.parentElement !== document.body && count(card.parentElement) === 1) card = card.parentElement;
+            if (seen.has(card) || card === b) continue; seen.add(card);
+            const text = (card.innerText || '').trim();
+            if (text.length < 15 || text.length > 3000) continue;
+            const h = card.querySelector('h1,h2,h3,h4,h5,h6,[class*=title]');
+            const a = [...card.querySelectorAll('a[href]')].find(x => /^https?:/.test(x.href) && !/#$/.test(x.href));
+            out.push({title: h ? h.innerText.trim() : '', text: text.slice(0, 1500), h: a ? a.href : ''});
+        }
+        return out;
+    }""")
     text = page.evaluate("() => (document.querySelector('main') || document.body).innerText")
-    return links, re.sub(r"\n\s*\n+", "\n", text or "")
+    return links, cards, re.sub(r"\n\s*\n+", "\n", text or "")
 
 
 def _ai_ready():
@@ -176,9 +204,28 @@ def extract_links(url, links):
     return jobs, nxt
 
 
+SKIP_LINE = re.compile(r"(تم النشر|منذ|نشر في|الرقم الوظيفي|المستوى التعليمي|سنوات الخبرة|موقع العمل|posted|ago|job id)", re.I)
+
+
+def extract_cards(url, cards):
+    jobs = []
+    if len(cards) < 2:  # بطاقة وحدة غالباً جزء من القائمة العلوية مو وظيفة
+        return jobs
+    for c in cards:
+        title = (c.get("title") or "").strip().split("\n")[0]
+        if not title or len(title) > 140:
+            lines = [l.strip() for l in c["text"].split("\n") if l.strip()]
+            title = next((l for l in lines if 3 <= len(l) <= 140 and not SKIP_LINE.search(l) and not GENERIC_LINK.match(l)), "")
+        if not title or GENERIC_LINK.match(title):
+            continue
+        jobs.append({"title": title, "url": c.get("h") or "", "company": "", "cities": "", "date": "", "deadline": "",
+                     "description": c["text"]})
+    return jobs
+
+
 def read_details(page, url):
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        _goto(page, url, timeout=45000)
         try:
             page.wait_for_load_state("networkidle", timeout=12000)
         except Exception:
@@ -199,7 +246,7 @@ def scrape_site(page, site, use_ai):
         if not url or url in seen_pages:
             break
         seen_pages.add(url)
-        links, text = read_page(page, url)
+        links, cards, text = read_page(page, url)
         jobs, nxt = [], ""
         if use_ai:
             try:
@@ -211,6 +258,10 @@ def scrape_site(page, site, use_ai):
             jobs, nxt = extract_links(url, links)
             if jobs:
                 method = "links"
+        if not jobs:
+            jobs = extract_cards(url, cards)
+            if jobs:
+                method = "cards"
         for j in jobs:
             j["url"] = j["url"] or url
         found.extend(jobs)
@@ -219,6 +270,19 @@ def scrape_site(page, site, use_ai):
     for j in found:
         uniq.setdefault(_id(j["url"], j["title"]), j)
     return list(uniq.values()), method
+
+
+def _friendly(e):
+    m = str(e).split("\n")[0]
+    if "ERR_NAME_NOT_RESOLVED" in m:
+        return "الرابط غير موجود (اسم الموقع ما له عنوان). تأكد من الرابط."
+    if "ERR_CERT" in m or "SSL" in m:
+        return "شهادة أمان الموقع فيها مشكلة."
+    if "Timeout" in m or "ERR_TIMED_OUT" in m:
+        return "الموقع ما رد في الوقت المحدد، أو يحجب الطلبات الآلية."
+    if "ERR_CONNECTION" in m:
+        return "تعذر الاتصال بالموقع."
+    return "تعذر فتح الموقع: " + m[:150]
 
 
 def run():
@@ -241,9 +305,9 @@ def run():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=cfg.get("headless", True))
-        ctx = browser.new_context(locale="ar-SA", viewport={"width": 1366, "height": 900})
-        page = ctx.new_page()
+        ctx = browser.new_context(locale="ar-SA", viewport={"width": 1366, "height": 900}, ignore_https_errors=True)
         for s in sites:
+            page = ctx.new_page()  # صفحة جديدة لكل موقع عشان خطأ موقع ما يأثر على اللي بعده
             st = {"id": s["id"], "name": s["name"], "url": s["url"], "checked": now, "total": 0, "tech": 0, "error": ""}
             try:
                 jobs, method = scrape_site(page, s, use_ai)
@@ -275,10 +339,15 @@ def run():
                     st["error"] = "ما لقيت وظائف في الصفحة. تأكد إن الرابط لصفحة قائمة الوظائف نفسها."
                 log.info("%s: %s وظيفة، منها %s تقنية", s["name"], st["total"], st["tech"])
             except Exception as e:
-                st["error"] = "تعذر فتح الموقع: " + str(e).split("\n")[0][:150]
+                st["error"] = _friendly(e)
                 log.error("فشل موقع %s: %s", s["name"], e)
                 # نحتفظ بوظائفه السابقة إذا فشل الفتح مؤقتاً
                 current.update(k for k, v in db.items() if v.get("site_id") == s["id"])
+            finally:
+                try:
+                    page.close()
+                except Exception:
+                    pass
             statuses.append(st)
         browser.close()
 
@@ -287,7 +356,7 @@ def run():
     db = {k: v for k, v in db.items() if k in current and v.get("site_id") in site_ids}
     DB_FILE.write_text(json.dumps(db, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    jobs = [v for v in db.values() if job_filter.is_wanted(v, cfg)[0]]
+    jobs = list(db.values())  # كل الوظائف، والموقع يفلتر حسب المجال
     publish({"updated": now, "new_ids": new_ids, "sites": statuses, "jobs": jobs})
 
     if new_ids and cfg.get("telegram_enabled"):

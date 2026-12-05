@@ -147,10 +147,11 @@
 <main>
   <div class="stats" id="stats"></div>
   <section class="sites" id="sitesPanel" hidden>
-    <div class="hd"><h3>مواقع التوظيف المتابَعة</h3>
-      <button class="btn sm" style="margin-inline-start:auto;background:var(--brand);color:#fff;border-color:var(--brand)" id="addSiteBtn">➕ إضافة موقع</button></div>
-    <div id="sitesList"></div>
-    <p class="hint" style="margin:10px 0 0">الموقع يتحدّث مع بحث جدارات اليومي على جهازك. تظهر هنا وظائف الحاسب فقط من كل موقع.</p>
+    <div class="hd"><h3>مواقع التوظيف المتابَعة</h3><span class="hint" id="sitesSum"></span>
+      <button class="btn sm" id="sitesTog" style="margin-inline-start:auto">عرض المواقع</button>
+      <button class="btn sm" style="background:var(--brand);color:#fff;border-color:var(--brand)" id="addSiteBtn">➕ إضافة موقع</button></div>
+    <div id="sitesList" hidden></div>
+    <p class="hint" id="sitesHint" hidden style="margin:10px 0 0">الموقع يتحدّث مع بحث جدارات اليومي على جهازك. الوظائف تظهر تحت، وتقدر تختار «المجالات المختارة» من قائمة المجالات عشان تشوف وظائف الحاسب بس.</p>
   </section>
 
   <div class="filters">
@@ -283,6 +284,8 @@ const wanted = j => ENABLED.includes(j.category);
 $("#cfgLink").href = `https://github.com/${REPO}/edit/main/config.json`;
 
 let SRC = location.hash==="#other" ? "other" : "jadarat", SITE_STATUS = [], SITES = [];
+const CAT_BY_SRC = {jadarat:"", other:"__all"};  // المواقع الأخرى تعرض كل المجالات افتراضياً
+const inScope = j => $("#cat").value==="__all" || wanted(j);
 async function load(){
   document.querySelectorAll("#src button").forEach(b=>b.classList.toggle("on", b.dataset.src===SRC));
   $("#sitesPanel").hidden = SRC!=="other"; $("#xlsBtn").hidden = SRC==="other";
@@ -293,10 +296,12 @@ async function load(){
   JOBS = d.jobs || []; NEW_IDS = new Set(d.new_ids || []);
   if(SRC==="other"){ SITE_STATUS = d.sites || []; renderSites(); }
   JOBS.forEach(j => j.mark = MARKS[j.id] || "");
-  $("#sub").textContent = `${SRC==="other"?"مواقع أخرى · ":""}${JOBS.filter(wanted).length} وظيفة · آخر تحديث: ${d.updated || "-"}`;
-  const cs=$("#cat"), cc=cs.value, cnt=c=>JOBS.filter(j=>j.category===c).length;
-  cs.innerHTML = `<option value="">المجالات المختارة (${JOBS.filter(wanted).length})</option>` + ALL_CATS.map(c=>`<option value="${esc(c)}">${esc(c)} (${cnt(c)})</option>`).join("");
-  cs.value = cc;
+  $("#sub").textContent = SRC==="other"
+    ? `مواقع أخرى · ${JOBS.length} وظيفة، منها ${JOBS.filter(wanted).length} في مجالاتك · آخر تحديث: ${d.updated || "-"}`
+    : `${JOBS.filter(wanted).length} وظيفة · آخر تحديث: ${d.updated || "-"}`;
+  const cs=$("#cat"), cnt=c=>JOBS.filter(j=>j.category===c).length;
+  cs.innerHTML = `<option value="">المجالات المختارة (${JOBS.filter(wanted).length})</option><option value="__all">كل المجالات (${JOBS.length})</option>` + ALL_CATS.map(c=>`<option value="${esc(c)}">${esc(c)} (${cnt(c)})</option>`).join("");
+  cs.value = CAT_BY_SRC[SRC] || ""; if(cs.selectedIndex<0) cs.value = "";
   const cities = new Set(); JOBS.forEach(j => (j.cities||"").split("،").map(c=>c.trim()).filter(Boolean).forEach(c=>cities.add(c)));
   const sel=$("#city"), cur=sel.value;
   sel.innerHTML = '<option value="">كل المدن</option>' + [...cities].sort((a,b)=>a.localeCompare(b,"ar")).map(c=>`<option>${esc(c)}</option>`).join("");
@@ -305,7 +310,7 @@ async function load(){
 }
 
 function stats(){
-  const vis = JOBS.filter(j=>j.mark!=="hidden" && wanted(j));
+  const vis = JOBS.filter(j=>j.mark!=="hidden" && inScope(j));
   const items = [
     ["all","كل الوظائف",vis.length],
     ["new","جديد في آخر تحديث",vis.filter(isNew).length],
@@ -322,7 +327,7 @@ function filtered(){
   let list = JOBS.filter(j=>{
     if(VIEW==="hidden"){ if(j.mark!=="hidden") return false; } else if(j.mark==="hidden") return false;
     if(cat==="" && !wanted(j) && VIEW!=="fav" && VIEW!=="applied") return false;
-    if(cat && j.category!==cat) return false;
+    if(cat && cat!=="__all" && j.category!==cat) return false;
     if(VIEW==="new" && !isNew(j)) return false;
     if(VIEW==="fav" && j.mark!=="fav") return false;
     if(VIEW==="applied" && j.mark!=="applied") return false;
@@ -365,6 +370,7 @@ function render(){
         ${isNew(j)?'<span class="chip new">جديد</span>':""}
         <span class="chip ${wanted(j)?"ok":"bad"}">${esc(j.category)}</span>
         ${j.cities?`<span class="chip">📍 ${esc(j.cities)}</span>`:""}
+        ${j.date?`<span class="chip">🗓 ${esc(j.date)}</span>`:""}
         ${j.salary?`<span class="chip">💰 ${esc(j.salary)}</span>`:""}
         ${j.open_positions?`<span class="chip">👥 ${esc(j.open_positions)} شاغر</span>`:""}
         ${j.experience?`<span class="chip">🎓 ${esc(j.experience)}</span>`:""}
@@ -383,7 +389,7 @@ function render(){
 function details(id){
   const j = JOBS.find(x=>x.id===id); if(!j) return;
   $("#dTitle").textContent = j.title; $("#dCo").textContent = j.company;
-  const kv = [["المجال",j.category],["المدينة",j.cities],["الراتب",j.salary],["الشواغر",j.open_positions],["بداية النشر",j.start_date],["نهاية النشر",`${j.end_date||""} ${j.end_date_hijri?"("+j.end_date_hijri+" هـ)":""}`],["نوع الدوام",j.work_type],["القطاع",j.sector],["الجنس",j.gender],["الخبرة",j.experience],["الرقم التعريفي",j.ad_number]];
+  const kv = [["المصدر",j.site],["تاريخ النشر",j.date],["المجال",j.category],["المدينة",j.cities],["الراتب",j.salary],["الشواغر",j.open_positions],["بداية النشر",j.start_date],["نهاية النشر",`${j.end_date||""} ${j.end_date_hijri?"("+j.end_date_hijri+" هـ)":""}`],["نوع الدوام",j.work_type],["القطاع",j.sector],["الجنس",j.gender],["الخبرة",j.experience],["الرقم التعريفي",j.ad_number]];
   const sec = [["المسمى حسب التصنيف السعودي",j.official_title],["الوصف الوظيفي",j.description],["الواجبات والمهام",j.duties],["المؤهلات",j.qualifications],["اللغة",j.languages],["المهارات",j.skills||j.skills_tags]];
   $("#dBody").innerHTML =
     `<div class="kv">${kv.filter(x=>String(x[1]||"").trim()).map(([k,v])=>`<div><b>${k}</b>${esc(v)}</div>`).join("")}</div>` +
@@ -646,6 +652,8 @@ function renderSites(){
     return `<div class="site"><div class="nm"><b>${esc(s.name)}</b><br><a href="${esc(s.url)}" target="_blank" rel="noopener" dir="ltr">${esc(s.url)}</a></div>
       ${info}<button class="btn sm" data-sitedel="${esc(s.url)}" title="حذف الموقع">حذف</button></div>`;
   });
+  const ok = SITES.filter(s=>st[s.url] && !st[s.url].error).length, bad = SITES.filter(s=>st[s.url] && st[s.url].error).length;
+  $("#sitesSum").textContent = SITES.length ? `${SITES.length} موقع · ${ok} شغّال${bad?` · ${bad} فيها مشكلة`:""}` : "";
   $("#sitesList").innerHTML = rows.length ? rows.join("") : `<p class="hint" style="margin:10px 0 0">ما أضفت مواقع بعد. اضغط «إضافة موقع» وحط رابط صفحة الوظائف.</p>`;
 }
 function ghHeaders(){
@@ -680,6 +688,10 @@ async function ghSites(mutate){
   await ghPut(SITES_PATH, data, sha, msg);
   SITES = data.sites; renderSites();
 }
+$("#sitesTog").onclick = ()=>{
+  const open = $("#sitesList").hidden; $("#sitesList").hidden = !open; $("#sitesHint").hidden = !open;
+  $("#sitesTog").textContent = open ? "إخفاء المواقع" : "عرض المواقع";
+};
 $("#addSiteBtn").onclick = ()=>{
   $("#siteMsg").textContent = "";
   $("#siteTokHint").innerHTML = store.get("gh_token","") ? "" : "⚠ تحتاج توكن GitHub في <b>الإعدادات</b> عشان تنحفظ المواقع في المستودع ويقرأها جهازك.";
@@ -801,6 +813,7 @@ document.addEventListener("click", e=>{
   const c=e.target.closest("[data-close]"); if(c){ c.closest("dialog").close(); }
 });
 ["q","cat","city","status","sort"].forEach(id=>$("#"+id).addEventListener("input",render));
+$("#cat").addEventListener("input", ()=>{ CAT_BY_SRC[SRC] = $("#cat").value; });
 load(); checkRefresh();
 </script>
 </body>
