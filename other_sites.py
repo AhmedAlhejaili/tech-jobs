@@ -40,7 +40,11 @@ MAX_PAGES = 3          # صفحات القائمة لكل موقع
 MAX_DETAILS = 40       # أقصى عدد إعلانات جديدة تُفتح لكل موقع في التشغيل الواحد
 GENERIC_LINK = re.compile(
     r"^(تفاصيل(\s*الوظيفة)?|التفاصيل|تقدم(\s*الآن)?|قدّم(\s*الآن)?|التقديم|اقرأ المزيد|المزيد|عرض|"
-    r"apply(\s*now)?|details|view|more|read more|learn more|see more)$", re.I)
+    r"apply(\s*now)?|details|view|more|read more|learn more|see more|"
+    r"عربي|العربية|english|en|ar|اللغة|language|تسجيل الدخول|login|sign in)$", re.I)
+# كلمات لازم تكون في بطاقة الوظيفة (عشان ما نحسب الأخبار والخدمات وظائف)
+JOB_SIGNAL = re.compile(r"(وظيف|الخبرة|خبرة|المؤهل|التقديم|تقدم|دوام|عقد|شاغر|"
+                        r"job|experience|qualification|apply|full[- ]time|vacanc|position|requisition)", re.I)
 JOB_HREF = re.compile(r"/(jobs?|vacanc|career|opening|position|requisition|wazaif|وظائف|وظيفة)", re.I)
 NON_JOB_HREF = re.compile(r"(job-search|search-results|login|register|signin|sign-in|faq|privacy|terms|"
                           r"feedback|contact|site-map|sitemap|job-application|/apply)", re.I)
@@ -216,7 +220,7 @@ def extract_cards(url, cards):
         if not title or len(title) > 140:
             lines = [l.strip() for l in c["text"].split("\n") if l.strip()]
             title = next((l for l in lines if 3 <= len(l) <= 140 and not SKIP_LINE.search(l) and not GENERIC_LINK.match(l)), "")
-        if not title or GENERIC_LINK.match(title):
+        if not title or GENERIC_LINK.match(title) or not JOB_SIGNAL.search(c["text"]):
             continue
         jobs.append({"title": title, "url": c.get("h") or "", "company": "", "cities": "", "date": "", "deadline": "",
                      "description": c["text"]})
