@@ -128,8 +128,10 @@
     <div>
       <h1>وظائف الحاسب الآلي</h1>
       <div class="sub" id="sub">جاري التحميل…</div>
+      <div class="sub" id="refState" hidden></div>
     </div>
     <div class="actions">
+      <button class="btn ghost" id="refBtn">🔄 تحديث الآن</button>
       <a class="btn ghost" href="jobs.xlsx" download id="xlsBtn">تحميل Excel</a>
       <button class="btn ghost" id="cvBtn">📄 سيرتي الذاتية</button>
       <button class="btn ghost" id="extBtn">🔗 وظيفة من موقع آخر</button>
@@ -646,25 +648,36 @@ function renderSites(){
   });
   $("#sitesList").innerHTML = rows.length ? rows.join("") : `<p class="hint" style="margin:10px 0 0">ما أضفت مواقع بعد. اضغط «إضافة موقع» وحط رابط صفحة الوظائف.</p>`;
 }
-async function ghSites(mutate){
+function ghHeaders(){
   const tok = store.get("gh_token","");
   if(!tok) throw new Error("أضف توكن GitHub من الإعدادات أولاً.");
-  const api = `https://api.github.com/repos/${REPO}/contents/${SITES_PATH}`;
-  const h = {"Authorization":"Bearer "+tok, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"};
-  const g = await fetch(api + "?ref=main&t=" + Date.now(), {headers:h, cache:"no-store"});
+  return {"Authorization":"Bearer "+tok, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28"};
+}
+// يقرأ ملف JSON من المستودع: {sha, data} أو {sha:null, data:null} إذا ما كان موجود
+async function ghGet(path){
+  const h = ghHeaders();
+  const g = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=main&t=${Date.now()}`, {headers:h, cache:"no-store"});
   if(g.status===401) throw new Error("توكن GitHub غير صحيح أو منتهي.");
   if(g.status===403) throw new Error("توكن GitHub ما عنده صلاحية على المستودع.");
-  let sha = null, data = {sites:[]};
-  if(g.ok){ const j = await g.json(); sha = j.sha; try{ data = JSON.parse(b64d(j.content)); }catch{} }
-  else if(g.status!==404) throw new Error(`GitHub (${g.status})`);
-  data.sites = data.sites || [];
-  const msg = mutate(data);
-  const body = {message: msg, content: b64e(JSON.stringify(data, null, 2) + "\n"), branch:"main"}; if(sha) body.sha = sha;
-  const p = await fetch(api, {method:"PUT", headers:Object.assign({"Content-Type":"application/json"}, h), body: JSON.stringify(body)});
+  if(g.status===404) return {sha:null, data:null};
+  if(!g.ok) throw new Error(`GitHub (${g.status})`);
+  const j = await g.json(); let data = null; try{ data = JSON.parse(b64d(j.content)); }catch{}
+  return {sha:j.sha, data};
+}
+async function ghPut(path, data, sha, message){
+  const body = {message, content: b64e(JSON.stringify(data, null, 2) + "\n"), branch:"main"}; if(sha) body.sha = sha;
+  const p = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, {method:"PUT", headers:Object.assign({"Content-Type":"application/json"}, ghHeaders()), body: JSON.stringify(body)});
   if(p.status===401) throw new Error("توكن GitHub غير صحيح أو منتهي.");
   if(p.status===403 || p.status===404) throw new Error("التوكن ما عنده صلاحية الكتابة (Contents: Read and write) على مستودع tech-jobs.");
   if(p.status===409) throw new Error("صار تعديل في نفس الوقت، جرّب مرة ثانية.");
   if(!p.ok) throw new Error(`GitHub (${p.status})`);
+}
+async function ghSites(mutate){
+  const {sha, data:raw} = await ghGet(SITES_PATH);
+  const data = raw || {sites:[]};
+  data.sites = data.sites || [];
+  const msg = mutate(data);
+  await ghPut(SITES_PATH, data, sha, msg);
   SITES = data.sites; renderSites();
 }
 $("#addSiteBtn").onclick = ()=>{
@@ -682,6 +695,47 @@ $("#siteSave").onclick = async ()=>{
     toast("تمت الإضافة. تظهر وظائفه بعد التحديث اليومي القادم");
   }catch(e){ $("#siteMsg").textContent = "❌ " + e.message; }
   finally{ b.disabled = false; }
+};
+
+// ============================================================ تحديث الآن
+// الموقع يكتب طلب في docs/refresh.json، وجهازك يشيك عليه كل 5 دقائق (refresh_watch.py)
+let REF_TIMER = null;
+function showRef(html){ const e=$("#refState"); e.hidden=!html; e.innerHTML=html||""; }
+async function checkRefresh(){
+  clearTimeout(REF_TIMER);
+  if(!store.get("gh_token","")) return;
+  let req, st;
+  try{ [req, st] = await Promise.all([ghGet("docs/refresh.json"), ghGet("docs/refresh_status.json")]); }catch{ return; }
+  const at = req.data && req.data.requested_at; if(!at) return showRef("");
+  const s = st.data || {};
+  const mine = s.requested_at===at;
+  const ago = Math.round((Date.now() - new Date(at)) / 60000);
+  $("#refBtn").disabled = !mine || !["done","error","busy"].includes(s.state);
+  if(!mine){
+    showRef(ago > 15
+      ? `⚠ طلبت التحديث قبل ${ago} دقيقة وجهازك ما استلمه. تأكد إن الجهاز شغّال، وإنك شغّلت <b>setup_refresh.bat</b> مرة.`
+      : `⏳ طُلب التحديث، بانتظار جهازك (يشيك كل 5 دقائق)…`);
+    if(ago <= 60){ REF_TIMER = setTimeout(checkRefresh, 20000); } else { $("#refBtn").disabled = false; }
+    return;
+  }
+  if(s.state==="running"){ showRef(`🔄 جاري التحديث على جهازك منذ ${esc(s.at)}… (ياخذ عادةً 5 إلى 15 دقيقة)`); REF_TIMER = setTimeout(checkRefresh, 30000); return; }
+  if(s.state==="busy"){ showRef(`🔄 ${esc(s.message||"فيه بحث شغّال على جهازك حالياً.")}`); return; }
+  if(s.state==="error"){ showRef(`❌ فشل التحديث (${esc(s.at)}): ${esc(s.message||"")}`); return; }
+  if(s.state==="done"){
+    const doneMin = Math.round((Date.now() - new Date(s.at.replace(" ","T"))) / 60000);
+    if(doneMin <= 3){ showRef(`✅ تم التحديث ${esc(s.at)}. الموقع ينعكس عليه خلال دقيقة…`); REF_TIMER = setTimeout(()=>{ showRef(`✅ آخر تحديث يدوي: ${esc(s.at)}`); load(); }, 75000); }
+    else showRef("");
+  }
+}
+$("#refBtn").onclick = async ()=>{
+  if(!store.get("gh_token","")){ toast("أضف توكن GitHub من الإعدادات أولاً"); $("#setBtn").click(); return; }
+  const b = $("#refBtn"); b.disabled = true;
+  try{
+    const {sha} = await ghGet("docs/refresh.json");
+    await ghPut("docs/refresh.json", {requested_at: new Date().toISOString()}, sha, "طلب تحديث من الموقع");
+    toast("تم إرسال الطلب لجهازك");
+    checkRefresh();
+  }catch(e){ toast("❌ " + e.message); b.disabled = false; }
 };
 
 // ============================================================ وظيفة من موقع آخر
@@ -747,7 +801,7 @@ document.addEventListener("click", e=>{
   const c=e.target.closest("[data-close]"); if(c){ c.closest("dialog").close(); }
 });
 ["q","cat","city","status","sort"].forEach(id=>$("#"+id).addEventListener("input",render));
-load();
+load(); checkRefresh();
 </script>
 </body>
 </html>

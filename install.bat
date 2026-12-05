@@ -11,6 +11,7 @@ echo [3/4] تثبيت متصفح Playwright...
 if not exist ".env" copy ".env.example" ".env" >nul
 echo [4/4] جدولة التشغيل اليومي الساعة 9 صباحا...
 schtasks /Create /TN "JadaratJobs" /TR "\"%~dp0run.bat\"" /SC DAILY /ST 09:00 /F
+schtasks /Create /TN "JadaratJobsRefresh" /TR "\"%~dp0.venv\Scripts\pythonw.exe\" \"%~dp0refresh_watch.py\"" /SC MINUTE /MO 5 /F
 echo.
 echo تم التثبيت. افتح ملف .env وعبئ بيانات بوت تيليجرام، ثم شغل run.bat للتجربة.
 pause
