@@ -66,6 +66,7 @@ def publish(files: dict, message: str):
     token = os.getenv("GITHUB_TOKEN", "").strip()
     repo = os.getenv("GITHUB_REPO", "").strip()
     if not token or not repo:
+        log.warning("ما تم الرفع للموقع: %s فاضي في ملف .env", "GITHUB_TOKEN" if not token else "GITHUB_REPO")
         return False
     changed = []
     for path, content in files.items():
