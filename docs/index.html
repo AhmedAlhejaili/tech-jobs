@@ -36,6 +36,11 @@
   main{max-width:1280px;margin:-48px auto 40px;padding:0 20px}
   .src{display:flex;gap:6px;max-width:1280px;margin:14px auto 0}
   .src button{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:6px 16px;font-weight:700;cursor:pointer}
+  .stabs[hidden]{display:none}
+  .stabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+  .stabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:var(--ink)}
+  .stabs button b{font-weight:800;color:var(--muted);margin-inline-start:4px}
+  .stabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}.stabs button.on b{color:#fff}
   .src button.on{background:#fff;color:var(--brand);border-color:#fff}
   .sites{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:16px 0 0}
   .sites .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -146,6 +151,7 @@
 
 <main>
   <div class="stats" id="stats"></div>
+  <nav class="stabs" id="siteTabs" hidden></nav>
   <section class="sites" id="sitesPanel" hidden>
     <div class="hd"><h3>مواقع التوظيف المتابَعة</h3><span class="hint" id="sitesSum"></span>
       <button class="btn sm" id="sitesTog" style="margin-inline-start:auto">عرض المواقع</button>
@@ -283,9 +289,22 @@ const wanted = j => ENABLED.includes(j.category);
 
 $("#cfgLink").href = `https://github.com/${REPO}/edit/main/config.json`;
 
-let SRC = location.hash==="#other" ? "other" : "jadarat", SITE_STATUS = [], SITES = [];
+let SRC = location.hash.startsWith("#other") ? "other" : "jadarat", SITE_STATUS = [], SITES = [];
 const CAT_BY_SRC = {jadarat:"", other:"__all"};  // المواقع الأخرى تعرض كل المجالات افتراضياً
-const inScope = j => $("#cat").value==="__all" || wanted(j);
+let SITE_SEL = (location.hash.match(/^#other\/(.+)$/)||[])[1] || "";  // الموقع المختار في «مواقع أخرى»
+const inSite = j => SRC!=="other" || !SITE_SEL || j.site_id===SITE_SEL;
+const inScope = j => inSite(j) && ($("#cat").value==="__all" || wanted(j));
+function renderSiteTabs(){
+  const el = $("#siteTabs"); el.hidden = SRC!=="other"; if(el.hidden) return;
+  const live = JOBS.filter(j=>j.mark!=="hidden" && ($("#cat").value==="__all" || wanted(j)));
+  const by = {}; live.forEach(j=>{ by[j.site_id] = (by[j.site_id]||0) + 1; });
+  const names = {}; JOBS.forEach(j=>{ names[j.site_id] = j.site; });
+  SITE_STATUS.forEach(x=>{ if(x.id) names[x.id] = x.name; });
+  const ids = Object.keys(names).filter(id=>JOBS.some(j=>j.site_id===id)).sort((a,b)=>(by[b]||0)-(by[a]||0) || names[a].localeCompare(names[b],"ar"));
+  if(SITE_SEL && !ids.includes(SITE_SEL)) SITE_SEL = "";
+  el.innerHTML = `<button data-site="" class="${SITE_SEL?"":"on"}">كل المواقع<b>${live.length}</b></button>` +
+    ids.map(id=>`<button data-site="${esc(id)}" class="${SITE_SEL===id?"on":""}">${esc(names[id])}<b>${by[id]||0}</b></button>`).join("");
+}
 async function load(){
   document.querySelectorAll("#src button").forEach(b=>b.classList.toggle("on", b.dataset.src===SRC));
   $("#sitesPanel").hidden = SRC!=="other"; $("#xlsBtn").hidden = SRC==="other";
@@ -325,6 +344,7 @@ function stats(){
 function filtered(){
   const q=$("#q").value.trim().toLowerCase(), city=$("#city").value, st=$("#status").value, cat=$("#cat").value;
   let list = JOBS.filter(j=>{
+    if(!inSite(j)) return false;
     if(VIEW==="hidden"){ if(j.mark!=="hidden") return false; } else if(j.mark==="hidden") return false;
     if(cat==="" && !wanted(j) && VIEW!=="fav" && VIEW!=="applied") return false;
     if(cat && cat!=="__all" && j.category!==cat) return false;
@@ -356,6 +376,7 @@ function endChip(j){
 }
 
 function render(){
+  renderSiteTabs();
   stats();
   const list = filtered();
   $("#count").textContent = `${list.length} نتيجة`;
@@ -805,7 +826,8 @@ document.addEventListener("click", e=>{
   const rt=e.target.closest("[data-retailor]"); if(rt){ tailor(rt.dataset.retailor, true); return; }
   const sd=e.target.closest("[data-sitedel]"); if(sd){ const u=sd.dataset.sitedel; const nm=(SITES.find(s=>s.url===u)||{}).name||u;
     if(confirm(`حذف «${nm}» من المواقع المتابَعة؟`)) ghSites(d=>{ d.sites=d.sites.filter(s=>s.url!==u); return `حذف موقع توظيف: ${nm}`; }).then(()=>toast("تم الحذف")).catch(err=>toast("❌ "+err.message)); return; }
-  const sr=e.target.closest("[data-src]"); if(sr){ SRC=sr.dataset.src; history.replaceState(null,"",SRC==="other"?"#other":location.pathname); VIEW="all"; load(); return; }
+  const sb=e.target.closest("[data-site]"); if(sb){ SITE_SEL=sb.dataset.site; history.replaceState(null,"",SITE_SEL?"#other/"+SITE_SEL:"#other"); render(); return; }
+  const sr=e.target.closest("[data-src]"); if(sr){ SRC=sr.dataset.src; SITE_SEL=""; history.replaceState(null,"",SRC==="other"?"#other":location.pathname); VIEW="all"; load(); return; }
   const xd=e.target.closest("[data-extdel]"); if(xd){ const id=xd.dataset.extdel; store.set("ext_jobs", store.get("ext_jobs",[]).filter(x=>x.id!==id)); store.del("tl_"+id); extList(); return; }
   const v=e.target.closest("[data-view]"); if(v){ VIEW=v.dataset.view; if(VIEW==="hidden"||VIEW==="applied") $("#status").value=""; render(); return; }
   const m=e.target.closest("[data-mark]"); if(m){ mark(m.dataset.id, m.dataset.mark); return; }
