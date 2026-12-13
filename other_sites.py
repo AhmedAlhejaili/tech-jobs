@@ -43,7 +43,7 @@ GENERIC_LINK = re.compile(
     r"apply(\s*now)?|details|view|more|read more|learn more|see more|"
     r"عربي|العربية|english|en|ar|اللغة|language|تسجيل الدخول|login|sign in|careers?|الوظائف|وظائف|jobs?(\s*\d+)?|"
     r"skip.*|تجاوز.*|التبديل إلى.*|switch to.*|our story|about( us)?|media hub|home|الرئيسية|"
-    r"jobs powered by.*|search jobs|ابحث عن وظيفة|البحث عن وظيفة|view all jobs|عرض كل الوظائف)$", re.I)
+    r"jobs powered by.*|go to.*|search jobs|ابحث عن وظيفة|البحث عن وظيفة|view all jobs|عرض كل الوظائف)$", re.I)
 # كلمات لازم تكون في بطاقة الوظيفة (عشان ما نحسب الأخبار والخدمات وظائف)
 JOB_SIGNAL = re.compile(r"(وظيف|الخبرة|خبرة|المؤهل|التقديم|تقدم|دوام|عقد|شاغر|"
                         r"job|experience|qualification|apply|full[- ]time|vacanc|position|requisition)", re.I)
@@ -135,8 +135,7 @@ def page_snapshot(page, wait=False):
     return _snapshot(page)
 
 
-def _snapshot(page):
-    links = page.evaluate("""() => {
+LINKS_JS = """() => {
         const seen = new Set(), out = [];
         for (const a of document.querySelectorAll('a[href]')) {
             const h = a.href, t = (a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\\s+/g,' ').trim();
@@ -147,7 +146,21 @@ def _snapshot(page):
             out.push({t: t.slice(0, 160), h, ctx: ctx.replace(/\\s+/g,' ').trim().slice(0, 300)});
         }
         return out;
-    }""")
+    }"""
+
+
+def _snapshot(page):
+    # الروابط من الصفحة ومن الإطارات الداخلية (مثل iCIMS اللي يعرض الوظائف داخل iframe)
+    links, seen = [], set()
+    for fr in page.frames:
+        try:
+            for l in fr.evaluate(LINKS_JS):
+                k = l["h"] + "|" + l["t"]
+                if k not in seen:
+                    seen.add(k)
+                    links.append(l)
+        except Exception:
+            pass
     # بطاقات الوظائف اللي ما فيها روابط (زر «تفاصيل» بدل رابط)، مثل موقع سدايا
     cards = page.evaluate("""() => {
         const BTN = /(تفاصيل|التفاصيل|عرض الوظيفة|تقدم|قدّم|التقديم|details|view job|apply)/i;
@@ -266,6 +279,9 @@ def read_details(page, url):
 
 
 # ----------------------------------------------------------------- التشغيل
+AI_OFF = [False]
+
+
 def scrape_site(page, site, use_ai):
     found, url, seen_pages = [], site["url"], set()
     method = "ai" if use_ai else "links"
@@ -275,12 +291,15 @@ def scrape_site(page, site, use_ai):
         seen_pages.add(url)
         links, cards, text = read_page(page, url)
         jobs, nxt = [], ""
-        if use_ai:
+        if use_ai and not AI_OFF[0]:
             try:
                 jobs, nxt = extract_ai(url, links, text)
             except Exception as e:
                 log.warning("الاستخراج بالذكاء الاصطناعي فشل لـ %s (%s)، أجرّب الروابط.", site["name"], e)
                 method = "links"
+                if re.search(r"(رصيد|غير صحيح|ملغى|credit|invalid|401)", str(e)):
+                    AI_OFF[0] = True  # مشكلة في المفتاح أو الرصيد: ما نعيد المحاولة مع باقي المواقع
+                    log.warning("أوقفت الذكاء الاصطناعي لباقي المواقع في هذا التشغيل.")
         if not jobs:
             jobs, nxt = extract_links(url, links)
             if jobs:
