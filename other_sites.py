@@ -46,6 +46,11 @@ GENERIC_LINK = re.compile(
 JOB_SIGNAL = re.compile(r"(وظيف|الخبرة|خبرة|المؤهل|التقديم|تقدم|دوام|عقد|شاغر|"
                         r"job|experience|qualification|apply|full[- ]time|vacanc|position|requisition)", re.I)
 JOB_HREF = re.compile(r"/(jobs?|vacanc|career|opening|position|requisition|wazaif|وظائف|وظيفة)", re.I)
+# منصات توظيف معروفة: أي رابط فيه رقم أو معرّف طويل غالباً إعلان وظيفة
+ATS_HOST = re.compile(r"(lever\.co|workable\.com|icims\.com|greenhouse\.io|smartrecruiters\.com|bamboohr\.com|"
+                      r"recruitee\.com|teamtailor\.com|zohorecruit|oraclecloud\.com|myworkdayjobs\.com|"
+                      r"successfactors|sapsf\.com|taleo\.net|talentera\.com|jobvite\.com|breezy\.hr|personio)", re.I)
+ATS_ID = re.compile(r"(/j/[a-z0-9]{6,}|\d{3,}|[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{20,})", re.I)
 NON_JOB_HREF = re.compile(r"(job-search|search-results|login|register|signin|sign-in|faq|privacy|terms|"
                           r"feedback|contact|site-map|sitemap|job-application|/apply)", re.I)
 
@@ -198,9 +203,11 @@ def extract_links(url, links):
     by_href = {}
     for l in links:
         h = l["h"].split("#")[0]
-        if _host(h) != host or h.rstrip("/") == url.rstrip("/"):
+        if (_host(h) != host and not ATS_HOST.search(h)) or h.rstrip("/") == url.rstrip("/"):
             continue
-        if not JOB_HREF.search(urlparse(h).path) or NON_JOB_HREF.search(h):
+        path = urlparse(h).path
+        is_job = JOB_HREF.search(path) or (ATS_HOST.search(h) and ATS_ID.search(h))
+        if not is_job or NON_JOB_HREF.search(h):
             continue
         t = l["t"]
         if GENERIC_LINK.match(t) or len(t) < 3 or len(t) > 140:

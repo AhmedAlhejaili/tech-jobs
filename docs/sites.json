@@ -27,12 +27,12 @@
     },
     {
       "name": "الهيئة العامة للإحصاء",
-      "url": "https://careers.stats.gov.sa",
+      "url": "https://careers.stats.gov.sa/search/?q=&locale=ar_SA",
       "added": "2026-12-05"
     },
     {
       "name": "هيئة السوق المالية",
-      "url": "https://careers.cma.org.sa",
+      "url": "https://careers.cma.org.sa/search/?q=&locale=ar_SA",
       "added": "2026-12-05"
     },
     {
@@ -42,12 +42,12 @@
     },
     {
       "name": "الهيئة العامة للطيران المدني",
-      "url": "https://careers.gaca.gov.sa",
+      "url": "https://careers.gaca.gov.sa/search/?q=",
       "added": "2026-12-05"
     },
     {
       "name": "الهيئة العامة للموانئ (موانئ)",
-      "url": "https://careers.mawani.gov.sa/jobs",
+      "url": "https://careers.mawani.gov.sa/search/?q=",
       "added": "2026-12-05"
     },
     {
@@ -57,7 +57,7 @@
     },
     {
       "name": "الهيئة العامة للغذاء والدواء",
-      "url": "https://careers.sfda.gov.sa",
+      "url": "https://careers.sfda.gov.sa/search/?q=&locale=ar_SA",
       "added": "2026-12-05"
     },
     {
@@ -67,17 +67,17 @@
     },
     {
       "name": "الهيئة الملكية لمحافظة العلا",
-      "url": "https://careerssf.rcu.gov.sa",
+      "url": "https://careerssf.rcu.gov.sa/search/?q=&locale=ar_SA",
       "added": "2026-12-05"
     },
     {
       "name": "هيئة تطوير بوابة الدرعية",
-      "url": "https://careers.dgda.gov.sa",
+      "url": "https://careers.dgda.gov.sa/search/?q=",
       "added": "2026-12-05"
     },
     {
       "name": "وزارة الاتصالات وتقنية المعلومات",
-      "url": "https://careers.mcit.gov.sa",
+      "url": "https://www.mcit.gov.sa/ar/careers",
       "added": "2026-12-05"
     },
     {
@@ -89,6 +89,126 @@
       "name": "المركز الوطني للتعليم الإلكتروني",
       "url": "https://nelc.gov.sa/en/careers",
       "added": "2026-12-05"
+    },
+    {
+      "name": "أرامكو السعودية",
+      "url": "https://careers.aramco.com/expat_uk/search/?q=",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "stc",
+      "url": "https://careers.stc.com.sa/search/?q=",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "طيران الرياض",
+      "url": "https://careers-riyadhair.icims.com/jobs/search?ss=1",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "القدية",
+      "url": "https://jobs.workable.com/companies/tk4V8ANoyWMw9Js529uotH",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "روشن",
+      "url": "https://fa-epph-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "شركة الدرعية",
+      "url": "https://career23.sapsf.com/career?company=thediriyah",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "نيوم",
+      "url": "https://www.neom.com/en-us/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "البحر الأحمر الدولية",
+      "url": "https://www.redseaglobal.com/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "معادن",
+      "url": "https://www.maaden.com.sa/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "سابك",
+      "url": "https://jobs.sabic.com/search/?q=&locationsearch=Saudi%20Arabia",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "علم",
+      "url": "https://www.elm.sa/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "هيوماين HUMAIN",
+      "url": "https://www.humain.com/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "صندوق الاستثمارات العامة",
+      "url": "https://www.pif.gov.sa/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "الشركة السعودية للكهرباء",
+      "url": "https://www.se.com.sa/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "الخطوط السعودية",
+      "url": "https://careers.saudia.com",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "هيئة الاتصالات والفضاء والتقنية",
+      "url": "https://www.cst.gov.sa/ar/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "الشركة السعودية لتقنية المعلومات (سايت)",
+      "url": "https://site.sa/ar/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "تحكم",
+      "url": "https://www.tahakom.com/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "الشركة السعودية للصناعات العسكرية (سامي)",
+      "url": "https://www.sami.com.sa/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "مجموعة تداول السعودية",
+      "url": "https://www.saudiexchange.sa/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "البنك الأهلي السعودي",
+      "url": "https://careers.alahli.com",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "مصرف الراجحي",
+      "url": "https://www.alrajhibank.com.sa/en/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "الشركة الوطنية للإسكان",
+      "url": "https://www.nhc.sa/ar/careers",
+      "added": "2026-12-13"
+    },
+    {
+      "name": "نوبكو",
+      "url": "https://www.nupco.com/ar/careers",
+      "added": "2026-12-13"
     }
   ]
 }
