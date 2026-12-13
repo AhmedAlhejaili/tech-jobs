@@ -228,7 +228,7 @@ def extract_links(url, links):
         is_job = (JOB_HREF.search(path) and (has_id or len(segs) >= 3)) or (ATS_HOST.search(pu.hostname or "") and has_id)
         if not is_job or NON_JOB_HREF.search(h) or NON_JOB_EXTRA.search(tail):
             continue
-        t = l["t"]
+        t = re.sub(r"^(title|job title|العنوان|المسمى( الوظيفي)?)\s*[:：]?\s+", "", l["t"], flags=re.I)
         if GENERIC_LINK.match(t) or len(t) < 3 or len(t) > 140:
             by_href.setdefault(h, None)
             continue
