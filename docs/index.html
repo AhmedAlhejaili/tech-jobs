@@ -209,7 +209,7 @@
     <input type="password" id="aiKey" placeholder="AIza...  أو  sk-ant-..." autocomplete="off">
     <label for="aiModel">الموديل (اختياري)</label>
     <input type="text" id="aiModel" placeholder="اتركه فاضياً للافتراضي">
-    <p class="hint">مفتاح Gemini مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> ويبدأ بـ <code>AIza</code>. مفتاح Claude يبدأ بـ <code>sk-ant-</code>.</p>
+    <p class="hint">مفتاح Gemini مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a> ويبدأ بـ <code>AIza</code> أو <code>AQ.</code> مفتاح Claude يبدأ بـ <code>sk-ant-</code>.</p>
     <p class="hint">المفتاح يُحفظ في هذا المتصفح فقط، ويُرسل مباشرة إلى Google أو Anthropic عند تعديل السيرة. لا تستخدم هذا الموقع من جهاز عام.</p>
     <label for="ghTok">توكن GitHub (لإضافة مواقع التوظيف من هنا)</label>
     <input type="password" id="ghTok" placeholder="github_pat_..." autocomplete="off">
@@ -469,7 +469,7 @@ $("#saveSet").onclick = ()=>{
   const key = cleanKey($("#aiKey").value), prov = $("#aiProv").value;
   const kind = keyKind(key);
   if(key && prov!=="auto" && kind && kind!==prov){ toast(kind==="gemini" ? "هذا مفتاح Gemini، واخترت Claude كمزوّد" : "هذا مفتاح Claude، واخترت Gemini كمزوّد"); return; }
-  if(key && !kind) toast("تنبيه: شكل المفتاح غير معروف. مفتاح Gemini يبدأ بـ AIza ومفتاح Claude يبدأ بـ sk-ant-");
+  if(key && !kind) toast("تنبيه: شكل المفتاح غير معروف. مفتاح Gemini يبدأ بـ AIza أو AQ. ومفتاح Claude يبدأ بـ sk-ant-");
   store.set("ai_key", key); store.set("ai_model", $("#aiModel").value.trim()); store.set("ai_prov", prov);
   store.set("gh_token", cleanKey($("#ghTok").value));
   $("#aiKey").value = key;
@@ -534,7 +534,7 @@ function jobText(j){
 
 // تنظيف المفتاح من المسافات وعلامات التنصيص وبادئة "NAME="
 function cleanKey(k){ return String(k||"").trim().replace(/^[A-Z_]+\s*=\s*/,"").replace(/^["'`]+|["'`]+$/g,"").replace(/\s+/g,""); }
-function keyKind(k){ return /^AIza/.test(k) ? "gemini" : /^sk-ant-/.test(k) ? "anthropic" : ""; }
+function keyKind(k){ return /^(AIza|AQ\.)/.test(k) ? "gemini" : /^sk-ant-/.test(k) ? "anthropic" : ""; }
 function aiProvider(){
   const p = store.get("ai_prov","auto"); if(p!=="auto") return p;
   return keyKind(cleanKey(store.get("ai_key",""))) || "anthropic";
