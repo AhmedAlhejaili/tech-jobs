@@ -751,6 +751,11 @@ async function checkRefresh(){
     if(ago <= 60){ REF_TIMER = setTimeout(checkRefresh, 20000); } else { $("#refBtn").disabled = false; }
     return;
   }
+  const runMin = s.at ? Math.round((Date.now() - new Date(s.at.replace(" ","T"))) / 60000) : 0;
+  if((s.state==="running" || s.state==="busy") && runMin > 45){
+    $("#refBtn").disabled = false;
+    showRef(`⚠ التحديث اللي بدأ ${esc(s.at)} توقف قبل ما يكمل، غالباً الجهاز نام أو انطفى. اضغط «تحديث الآن» مرة ثانية.`); return;
+  }
   if(s.state==="running"){ showRef(`🔄 جاري التحديث على جهازك منذ ${esc(s.at)}… (ياخذ عادةً 5 إلى 15 دقيقة)`); REF_TIMER = setTimeout(checkRefresh, 30000); return; }
   if(s.state==="busy"){ showRef(`🔄 ${esc(s.message||"فيه بحث شغّال على جهازك حالياً.")}`); return; }
   if(s.state==="error"){ showRef(`❌ فشل التحديث (${esc(s.at)}): ${esc(s.message||"")}`); return; }

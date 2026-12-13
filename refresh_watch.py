@@ -70,7 +70,9 @@ def main():
     STATE_FILE.parent.mkdir(exist_ok=True)
     STATE_FILE.write_text(requested_at, encoding="utf-8")
     log.info("=== طلب تحديث من الموقع (%s)", requested_at)
-    if jadarat_jobs.LOCK_FILE.exists():
+    import time
+    lock = jadarat_jobs.LOCK_FILE
+    if lock.exists() and time.time() - lock.stat().st_mtime < 3 * 3600:
         _status("busy", requested_at, message="فيه بحث شغّال على الجهاز حالياً، وبتظهر نتيجته لما يخلص.")
         return
     _status("running", requested_at)

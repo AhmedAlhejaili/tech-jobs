@@ -111,6 +111,12 @@ def _goto(page, url, timeout=60000):
 
 def read_page(page, url):
     _goto(page, url)
+    return page_snapshot(page, wait=True)
+
+
+def page_snapshot(page, wait=False):
+    if not wait:
+        return _snapshot(page)
     try:
         page.wait_for_load_state("networkidle", timeout=20000)
     except Exception:
@@ -118,6 +124,10 @@ def read_page(page, url):
     for _ in range(4):  # بعض المواقع تحمّل باقي الوظائف عند النزول
         page.mouse.wheel(0, 4000)
         page.wait_for_timeout(700)
+    return _snapshot(page)
+
+
+def _snapshot(page):
     links = page.evaluate("""() => {
         const seen = new Set(), out = [];
         for (const a of document.querySelectorAll('a[href]')) {
@@ -266,6 +276,14 @@ def scrape_site(page, site, use_ai):
             jobs = extract_cards(url, cards)
             if jobs:
                 method = "cards"
+        if not jobs and not found:
+            # بعض المواقع تتأخر في عرض الوظائف: ننتظر شوي ونقرأ الصفحة مرة ثانية
+            page.wait_for_timeout(8000)
+            links, cards, text = page_snapshot(page)
+            jobs, nxt = extract_links(url, links)
+            if not jobs:
+                jobs = extract_cards(url, cards)
+                method = "cards" if jobs else method
         for j in jobs:
             j["url"] = j["url"] or url
         found.extend(jobs)
