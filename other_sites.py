@@ -41,15 +41,18 @@ MAX_DETAILS = 40       # أقصى عدد إعلانات جديدة تُفتح ل
 GENERIC_LINK = re.compile(
     r"^(تفاصيل(\s*الوظيفة)?|التفاصيل|تقدم(\s*الآن)?|قدّم(\s*الآن)?|التقديم|اقرأ المزيد|المزيد|عرض|"
     r"apply(\s*now)?|details|view|more|read more|learn more|see more|"
-    r"عربي|العربية|english|en|ar|اللغة|language|تسجيل الدخول|login|sign in)$", re.I)
+    r"عربي|العربية|english|en|ar|اللغة|language|تسجيل الدخول|login|sign in|careers?|الوظائف|وظائف|jobs?(\s*\d+)?|"
+    r"skip.*|تجاوز.*|التبديل إلى.*|switch to.*|our story|about( us)?|media hub|home|الرئيسية|"
+    r"jobs powered by.*|search jobs|ابحث عن وظيفة|البحث عن وظيفة|view all jobs|عرض كل الوظائف)$", re.I)
 # كلمات لازم تكون في بطاقة الوظيفة (عشان ما نحسب الأخبار والخدمات وظائف)
 JOB_SIGNAL = re.compile(r"(وظيف|الخبرة|خبرة|المؤهل|التقديم|تقدم|دوام|عقد|شاغر|"
                         r"job|experience|qualification|apply|full[- ]time|vacanc|position|requisition)", re.I)
-JOB_HREF = re.compile(r"/(jobs?|vacanc|career|opening|position|requisition|wazaif|وظائف|وظيفة)", re.I)
+JOB_HREF = re.compile(r"/(jobs?|vacanc|opening|position|requisition|wazaif|وظائف|وظيفة)", re.I)
 # منصات توظيف معروفة: أي رابط فيه رقم أو معرّف طويل غالباً إعلان وظيفة
 ATS_HOST = re.compile(r"(lever\.co|workable\.com|icims\.com|greenhouse\.io|smartrecruiters\.com|bamboohr\.com|"
                       r"recruitee\.com|teamtailor\.com|zohorecruit|oraclecloud\.com|myworkdayjobs\.com|"
                       r"successfactors|sapsf\.com|taleo\.net|talentera\.com|jobvite\.com|breezy\.hr|personio)", re.I)
+NON_JOB_EXTRA = re.compile(r"(news|blog|media|policy|story|support|\.pdf|objectstorage|/training|/events?/)", re.I)
 ATS_ID = re.compile(r"(/j/[a-z0-9]{6,}|\d{3,}|[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{20,})", re.I)
 NON_JOB_HREF = re.compile(r"(job-search|search-results|login|register|signin|sign-in|faq|privacy|terms|"
                           r"feedback|contact|site-map|sitemap|job-application|/apply)", re.I)
@@ -205,9 +208,12 @@ def extract_links(url, links):
         h = l["h"].split("#")[0]
         if (_host(h) != host and not ATS_HOST.search(h)) or h.rstrip("/") == url.rstrip("/"):
             continue
-        path = urlparse(h).path
-        is_job = JOB_HREF.search(path) or (ATS_HOST.search(h) and ATS_ID.search(h))
-        if not is_job or NON_JOB_HREF.search(h):
+        pu = urlparse(h)
+        path, tail = pu.path, pu.path + "?" + pu.query
+        segs = [x for x in path.split("/") if x]
+        has_id = bool(ATS_ID.search(tail))
+        is_job = (JOB_HREF.search(path) and (has_id or len(segs) >= 3)) or (ATS_HOST.search(pu.hostname or "") and has_id)
+        if not is_job or NON_JOB_HREF.search(h) or NON_JOB_EXTRA.search(tail):
             continue
         t = l["t"]
         if GENERIC_LINK.match(t) or len(t) < 3 or len(t) > 140:
