@@ -195,9 +195,9 @@ def _ai_ready():
 
 def extract_ai(url, links, text):
     from cv_tailor import _ask_llm, _parse_json
-    L = links[:350]
+    L = links[:250]
     numbered = "\n".join(f"[{i}] {l['t']} -> {l['h']}" for i, l in enumerate(L))
-    prompt = f"رابط الصفحة: {url}\n\n# نص الصفحة\n{text[:14000]}\n\n# الروابط المرقمة\n{numbered}\n\nاستخرج الوظائف وأرجع JSON فقط."
+    prompt = f"رابط الصفحة: {url}\n\n# نص الصفحة\n{text[:9000]}\n\n# الروابط المرقمة\n{numbered}\n\nاستخرج الوظائف وأرجع JSON فقط."
     d = _parse_json(_ask_llm(prompt, system=EXTRACT_SYSTEM))
     jobs = []
     for j in d.get("jobs", []):
@@ -293,7 +293,15 @@ def scrape_site(page, site, use_ai):
         jobs, nxt = [], ""
         if use_ai and not AI_OFF[0]:
             try:
-                jobs, nxt = extract_ai(url, links, text)
+                try:
+                    jobs, nxt = extract_ai(url, links, text)
+                except Exception as e:
+                    # المستوى المجاني في Gemini له حد للطلبات بالدقيقة: ننتظر ونعيد مرة وحدة
+                    if not re.search(r"(تجاوزت حد|مشغولة|429|503)", str(e)):
+                        raise
+                    log.info("حد الطلبات في الذكاء الاصطناعي، أنتظر دقيقة ثم أعيد المحاولة لـ %s", site["name"])
+                    page.wait_for_timeout(60000)
+                    jobs, nxt = extract_ai(url, links, text)
             except Exception as e:
                 log.warning("الاستخراج بالذكاء الاصطناعي فشل لـ %s (%s)، أجرّب الروابط.", site["name"], e)
                 method = "links"
