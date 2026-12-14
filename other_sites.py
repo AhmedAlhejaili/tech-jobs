@@ -43,7 +43,7 @@ GENERIC_LINK = re.compile(
     r"apply(\s*now)?|details|view|more|read more|learn more|see more|"
     r"عربي|العربية|english|en|ar|اللغة|language|تسجيل الدخول|login|sign in|careers?|الوظائف|وظائف|jobs?(\s*\d+)?|"
     r"skip.*|تجاوز.*|التبديل إلى.*|switch to.*|our story|about( us)?|media hub|home|الرئيسية|"
-    r"jobs powered by.*|go to.*|search jobs|ابحث عن وظيفة|البحث عن وظيفة|view all jobs|عرض كل الوظائف)$", re.I)
+    r"jobs powered by.*|go to.*|sign up|sitemap|search jobs|ابحث عن وظيفة|البحث عن وظيفة|view all jobs|عرض كل الوظائف)$", re.I)
 # كلمات لازم تكون في بطاقة الوظيفة (عشان ما نحسب الأخبار والخدمات وظائف)
 JOB_SIGNAL = re.compile(r"(وظيف|الخبرة|خبرة|المؤهل|التقديم|تقدم|دوام|عقد|شاغر|"
                         r"job|experience|qualification|apply|full[- ]time|vacanc|position|requisition)", re.I)
@@ -52,7 +52,7 @@ JOB_HREF = re.compile(r"/(jobs?|vacanc|opening|position|requisition|wazaif|وظ�
 ATS_HOST = re.compile(r"(lever\.co|workable\.com|icims\.com|greenhouse\.io|smartrecruiters\.com|bamboohr\.com|"
                       r"recruitee\.com|teamtailor\.com|zohorecruit|oraclecloud\.com|myworkdayjobs\.com|"
                       r"successfactors|sapsf\.com|taleo\.net|talentera\.com|jobvite\.com|breezy\.hr|personio)", re.I)
-NON_JOB_EXTRA = re.compile(r"(news|blog|media|policy|story|support|\.pdf|objectstorage|/training|/events?/)", re.I)
+NON_JOB_EXTRA = re.compile(r"(news|blog|media|policy|story|support|talent-?community|sign-?up|sitemap|/join|\.pdf|objectstorage|/training|/events?/)", re.I)
 ATS_ID = re.compile(r"(/j/[a-z0-9]{6,}|\d{3,}|[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{20,})", re.I)
 NON_JOB_HREF = re.compile(r"(job-search|search-results|login|register|signin|sign-in|faq|privacy|terms|"
                           r"feedback|contact|site-map|sitemap|job-application|/apply)", re.I)
